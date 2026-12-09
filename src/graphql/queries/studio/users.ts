@@ -1,3 +1,66 @@
+// export const GET_ALL_USERS_WITH_ACTIVITY = `
+//     query GetAllUsersWithActivity {
+//         auth_users(order_by: { created_at: desc }) {
+//             id
+//             display_name
+//             email
+//             last_seen
+//             phone_number
+//             email_verified
+//             disabled
+//             default_role
+//             created_at
+//             updated_at
+//         }
+//         auth_user_activity {
+//             user_id
+//             last_login_at
+//             last_login_product
+//             account_status
+//             created_at
+//             updated_at
+//         }
+//         Voice_Studio_user_presence {
+//             user_id
+//             is_online
+//             last_seen
+//         }
+//         Voice_Studio_user_sessions(order_by: { last_seen: desc }) {
+//             id
+//             user_id
+//             started_at
+//             last_seen
+//             ended_at
+//             user_agent
+//             ip_address
+//         }
+//         Voice_Studio_projects {
+//             id
+//             user_id
+//         }
+//         libaray_user_presence {
+//             user_id
+//             is_online
+//             last_seen
+//         }
+//         libaray_user_sessions(order_by: { last_seen: desc }) {
+//             id
+//             user_id
+//             started_at
+//             last_seen
+//             ended_at
+//             user_agent
+//             ip_address
+//         }
+//         libaray_Autor {
+//             id
+//             user_id
+//             name
+//             book_num
+//         }
+//     }
+// `;
+
 export const GET_ALL_USERS_WITH_ACTIVITY = `
     query GetAllUsersWithActivity {
         auth_users(order_by: { created_at: desc }) {
@@ -20,37 +83,33 @@ export const GET_ALL_USERS_WITH_ACTIVITY = `
             created_at
             updated_at
         }
-        Voice_Studio_user_presence {
+        Voice_Studio_user_session_presence{
             user_id
             is_online
             last_seen
         }
         Voice_Studio_user_sessions(order_by: { last_seen: desc }) {
-            id
+            session_id
             user_id
             started_at
             last_seen
             ended_at
-            user_agent
-            ip_address
         }
         Voice_Studio_projects {
             id
             user_id
         }
-        libaray_user_presence {
+        libaray_user_session_presence{
             user_id
             is_online
             last_seen
         }
         libaray_user_sessions(order_by: { last_seen: desc }) {
-            id
+            session_id
             user_id
             started_at
             last_seen
             ended_at
-            user_agent
-            ip_address
         }
         libaray_Autor {
             id

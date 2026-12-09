@@ -10,71 +10,34 @@ function BookCoverPreview({
   theme,
   title,
   subtitle,
+  category,
 }: {
   theme: PendingBookItem["coverTheme"];
   title: string;
   subtitle: string;
+  category?: string;
 }) {
-  if (theme === "teal") {
-    return (
-      <div className="w-[82px] h-[112px] rounded-xl bg-gradient-to-br from-[#063940] via-[#0B5560] to-[#041F24] border border-[#006A61]/40 p-2 flex flex-col justify-between text-white shrink-0 shadow-sm relative overflow-hidden">
-        <div className="absolute -right-4 -bottom-4 w-16 h-16 rounded-full bg-[#0ea472]/20 blur-md" />
-        <div className="bg-white/95 text-[#063940] rounded px-1.5 py-1 text-[7px] font-extrabold leading-tight tracking-tight uppercase">
-          {title}
-        </div>
-        <div className="space-y-1 relative z-10">
-          <div className="w-full h-6 rounded bg-[#0ea472]/20 border border-[#0ea472]/40 flex items-center justify-center">
-            <span className="text-[6px] font-mono text-[#A7F3D0] tracking-widest">
-              AI • TWINS
-            </span>
-          </div>
-          <p className="text-[6px] text-white/70 font-mono truncate">{subtitle}</p>
-        </div>
-      </div>
-    );
-  }
-
-  if (theme === "navy") {
-    return (
-      <div className="w-[82px] h-[112px] rounded-xl bg-gradient-to-b from-[#0A1128] via-[#101F42] to-[#050814] border border-slate-700 p-2 flex flex-col justify-between text-white shrink-0 shadow-sm relative overflow-hidden">
-        <div className="text-[8px] font-extrabold tracking-wider text-amber-300 uppercase leading-tight">
-          {title}
-          <div className="text-[5px] text-amber-200/70 font-normal mt-0.5">
-            {subtitle}
-          </div>
-        </div>
-        <div className="my-auto flex items-center justify-center">
-          <div className="w-9 h-9 rounded-full border border-amber-400/40 bg-amber-400/10 flex items-center justify-center">
-            <div className="w-4 h-4 rotate-45 border border-cyan-300/60 bg-cyan-400/20" />
-          </div>
-        </div>
-        <div className="text-[6px] text-slate-300 font-mono text-center truncate">
-          QUANTUM LEDGER
-        </div>
-      </div>
-    );
-  }
+  const bgClasses =
+    theme === "navy"
+      ? "bg-gradient-to-b from-[#0A1128] via-[#101F42] to-[#050814] text-white border-slate-700"
+      : theme === "amber"
+      ? "bg-gradient-to-br from-[#D96948] to-[#9A3412] text-white border-[#E8785A]/40"
+      : "bg-gradient-to-br from-[#063940] via-[#0B5560] to-[#041F24] text-white border-[#006A61]/40";
 
   return (
-    <div className="w-[82px] h-[112px] rounded-xl bg-[#FAFAFB] border border-[#E5E7EB] p-2 flex flex-col justify-between text-[#111111] shrink-0 shadow-sm">
-      <div className="border-b border-[#111111] pb-1">
-        <div className="text-[9px] font-extrabold font-syne tracking-tight uppercase leading-none">
-          {title}
-        </div>
+    <div
+      className={`w-[82px] h-[112px] rounded-xl border p-2 flex flex-col justify-between shrink-0 shadow-sm relative overflow-hidden ${bgClasses}`}
+    >
+      <div className="bg-white/95 text-[#063940] rounded px-1.5 py-1 text-[7.5px] font-extrabold leading-tight tracking-tight line-clamp-3">
+        {title}
       </div>
-      <div className="grid grid-cols-2 gap-1 my-1 flex-1">
-        <div className="bg-[#111111] rounded-xs p-0.5 flex items-end">
-          <span className="w-1.5 h-1.5 rounded-full bg-[#E8785A]" />
-        </div>
-        <div className="border border-[#111111] rounded-xs" />
-        <div className="border border-[#111111] rounded-xs col-span-2 flex items-center justify-center">
-          <span className="text-[5px] font-mono uppercase tracking-wider text-[#6B7280]">
-            {subtitle}
+      <div className="space-y-1 relative z-10">
+        <div className="w-full py-0.5 px-1 rounded bg-white/20 border border-white/30 flex items-center justify-center">
+          <span className="text-[6.5px] font-mono text-emerald-200 tracking-wider truncate">
+            {category || "كتاب"}
           </span>
         </div>
-      </div>
-      <div className="text-[6px] font-mono text-[#6B7280] truncate">
-        DESIGN SYSTEMS
+        <p className="text-[6px] text-white/80 font-mono truncate">{subtitle}</p>
       </div>
     </div>
   );
@@ -85,9 +48,11 @@ export function PendingAdminReview() {
   const {
     pendingBooks,
     rejectBook,
+    kpiStats,
+    libraryStatus,
   } = useLibrary();
 
-  const waitingCount = 11 + pendingBooks.length;
+  const waitingCount = kpiStats.pendingBooksBase || pendingBooks.length;
 
   return (
     <div className="bg-white border border-[#E5E7EB] rounded-2xl p-5 space-y-4 shadow-xs">
@@ -116,7 +81,27 @@ export function PendingAdminReview() {
       </div>
 
       {/* Review Spotlight Cards */}
-      {pendingBooks.length === 0 ? (
+      {libraryStatus === "loading" && pendingBooks.length === 0 ? (
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          {[1, 2, 3].map((sk) => (
+            <div
+              key={sk}
+              className="bg-[#F8FAFC] border border-[#E5E7EB] rounded-2xl p-4 flex flex-col justify-between gap-4 animate-pulse"
+            >
+              <div className="flex items-start gap-3.5">
+                <div className="w-[82px] h-[112px] rounded-xl bg-slate-200 shrink-0" />
+                <div className="flex-1 space-y-2 py-1">
+                  <div className="h-4 bg-slate-200 rounded w-1/3" />
+                  <div className="h-4 bg-slate-200 rounded w-3/4" />
+                  <div className="h-3 bg-slate-200 rounded w-1/2" />
+                  <div className="h-3 bg-slate-200 rounded w-2/3" />
+                </div>
+              </div>
+              <div className="h-9 bg-slate-200 rounded-xl w-full" />
+            </div>
+          ))}
+        </div>
+      ) : pendingBooks.length === 0 ? (
         <div className="bg-[#FAFAFB] border border-dashed border-[#D1D5DB] rounded-2xl p-8 text-center">
           <p className="text-sm font-bold font-syne text-[#111111]">
             All immediate review items cleared!
@@ -133,11 +118,22 @@ export function PendingAdminReview() {
               className="bg-[#F8FAFC] border border-[#E5E7EB] hover:border-[#D1D5DB] rounded-2xl p-4 flex flex-col justify-between gap-4 transition-all hover:shadow-sm"
             >
               <div className="flex items-start gap-3.5">
-                <BookCoverPreview
-                  theme={book.coverTheme}
-                  title={book.coverTitle}
-                  subtitle={book.coverSubtitle}
-                />
+                {book.coverImageUrl ? (
+                  <div className="w-[82px] h-[112px] rounded-xl overflow-hidden border border-[#E5E7EB] shrink-0 shadow-sm bg-slate-100 relative">
+                    <img
+                      src={book.coverImageUrl}
+                      alt={book.title}
+                      className="w-full h-full object-cover"
+                    />
+                  </div>
+                ) : (
+                  <BookCoverPreview
+                    theme={book.coverTheme}
+                    title={book.coverTitle}
+                    subtitle={book.coverSubtitle}
+                    category={book.category}
+                  />
+                )}
 
                 <div className="min-w-0 flex-1 space-y-1">
                   <div className="flex items-center gap-2 flex-wrap">
@@ -149,11 +145,11 @@ export function PendingAdminReview() {
                     </span>
                   </div>
 
-                  <h3 className="text-sm sm:text-base font-bold font-syne text-[#111111] leading-snug pt-0.5">
+                  <h3 className="text-sm sm:text-base font-bold font-syne text-[#111111] leading-snug pt-0.5 truncate">
                     {book.title}
                   </h3>
 
-                  <p className="text-xs text-[#6B7280]">{book.author}</p>
+                  <p className="text-xs text-[#6B7280] truncate">{book.author}</p>
 
                   <p className="text-[11px] font-mono text-[#6B7280] pt-1">
                     {book.pages} pages • {book.fileSize}

@@ -22,6 +22,7 @@ export const GET_LIBRARY_USER_DETAILS = `
                 id
                 name
                 bio
+                image_url
                 book_num
                 followers_num
             }
@@ -49,7 +50,7 @@ export const GET_LIBRARY_USER_DETAILS = `
             created_at
             updated_at
         }
-        libaray_user_presence(where: { user_id: { _eq: $userId } }) {
+        libaray_user_session_presence(where: { user_id: { _eq: $userId } }) {
             user_id
             is_online
             last_seen
@@ -59,13 +60,10 @@ export const GET_LIBRARY_USER_DETAILS = `
             order_by: { last_seen: desc }
             limit: 50
         ) {
-            id
             user_id
             started_at
             last_seen
             ended_at
-            user_agent
-            ip_address
         }
         libaray_chapter_read_sessions(
             where: { user_id: { _eq: $userId } }

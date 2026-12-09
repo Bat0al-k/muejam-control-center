@@ -1,8 +1,5 @@
-﻿export default function AuthorsPage() {
-  return (
-    <main>
-      <h1>AuthorsPage</h1>
-    </main>
-  );
-}
+﻿import { redirect } from "next/navigation";
 
+export default function AuthorsPage() {
+  redirect('/dashboard/library/users')
+}

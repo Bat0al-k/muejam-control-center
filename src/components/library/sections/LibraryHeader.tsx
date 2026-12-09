@@ -40,6 +40,7 @@ export function LibraryHeader() {
   }, []);
 
   const dateOptions: { label: string; value: LibraryDateRangeOption }[] = [
+    { label: "All Time", value: "all" },
     { label: "Last 7 Days", value: "7d" },
     { label: "Last 30 Days", value: "30d" },
     { label: "This Month", value: "this_month" },
@@ -47,7 +48,7 @@ export function LibraryHeader() {
   ];
 
   const currentDateLabel =
-    dateOptions.find((o) => o.value === dateRange)?.label || "Last 30 Days";
+    dateOptions.find((o) => o.value === dateRange)?.label || "All Time";
 
   return (
     <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 pb-1">
@@ -126,7 +127,7 @@ export function LibraryHeader() {
         {/* Refresh Button */}
         <button
           type="button"
-          onClick={refreshLibrary}
+          onClick={() => refreshLibrary()}
           disabled={isRefreshing}
           className="flex items-center gap-1.5 px-3 py-2.5 bg-white border border-[#E5E7EB] hover:border-[#D1D5DB] rounded-xl text-xs font-semibold text-[#374151] hover:bg-[#EDF4F4] transition-colors shadow-2xs disabled:opacity-50 cursor-pointer"
           title="Refresh catalog metrics"

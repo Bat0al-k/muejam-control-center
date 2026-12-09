@@ -1,12 +1,15 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import {
+  // FiArrowRight,
+  // FiBookOpen,
+  // FiUsers,
   FiArrowLeft,
   FiAlertCircle,
   FiClock,
-  FiBookOpen,
   FiRefreshCw,
   FiUser,
   FiEdit2,
@@ -18,8 +21,19 @@ import {
 import { EditUserModal } from "@/components/studio/modals/EditUserModal";
 import { DeleteUserModal } from "@/components/studio/modals/DeleteUserModal";
 import type { LibraryUser } from "@/features/library/library.service";
+import type { AuthorBookItem } from "@/features/library/library.types";
+import { AuthorBooksSection } from "@/components/library/authors/AuthorBooksSection";
 
 type ActivityRecord = Record<string, unknown>;
+
+interface AuthorProfileSummary {
+  id: string;
+  name: string | null;
+  bio: string | null;
+  image_url?: string | null;
+  book_num: number | null;
+  followers_num: number | null;
+}
 
 interface LibraryUserDetails {
   user: {
@@ -39,7 +53,88 @@ interface LibraryUserDetails {
     createdAt?: string | null;
   };
   userSessions: ActivityRecord[];
-  authorProfiles: ActivityRecord[];
+  authorProfiles: AuthorProfileSummary[];
+  books?: AuthorBookItem[];
+}
+
+function AuthorProfileCards({ profiles }: { profiles: AuthorProfileSummary[] }) {
+  return (
+    // <section className="overflow-hidden rounded-2xl border border-[#E5E7EB] bg-white">
+    <section className="">
+      {/* <div className="flex items-center justify-between gap-3 border-b border-[#F0F0F2] bg-[#FAFAFB] px-5 py-4">
+        <div className="flex items-center gap-2">
+          <FiUser className="h-4 w-4 text-[#E8785A]" />
+          <h2 className="text-sm font-bold text-[#111111]">Library Author Profile</h2>
+        </div>
+        <span className="rounded-full bg-stone-100 px-2.5 py-1 text-xs font-semibold text-stone-700">
+          {profiles.length}
+        </span>
+      </div> */}
+
+      {profiles.length === 0 ? (
+        <p className="px-5 py-3 text-center text-sm text-[#6B7280]">
+          This user has no author profile.
+        </p>
+      ) : (
+        <div className="gap-3">
+          {profiles.map((p) => {
+            // const name = p.name?.trim() || "Unnamed Author";
+            return (
+              <Link
+                key={p.id}
+                href={`/dashboard/library/authors/${p.id}`}
+                className="group w-fit flex items-center justify-center gap-4 rounded-2xl border border-[#006A61]/30 bg-[#006A61]/10 px-3 py-2.5 transition-all hover:border-[#006A61]/50 hover:bg-white hover:shadow-sm"
+              >
+                <span className="inline-flex shrink-0 items-center gap-1 text-xs font-bold text-[#006A61] transition-colors group-hover:text-[#006A61]">
+                  <FiUser className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
+                  View Author Profile
+                </span>
+              </Link>
+              // <Link
+              //   key={p.id}
+              //   href={`/dashboard/library/authors/${p.id}`}
+              //   className="group flex items-center gap-4 rounded-2xl border border-[#E5E7EB] bg-[#F8FAFC] p-4 transition-all hover:border-[#E8785A]/50 hover:bg-white hover:shadow-sm"
+              // >
+              //   {p.image_url ? (
+              //     <img
+              //       src={p.image_url}
+              //       alt={name}
+              //       className="h-12 w-12 shrink-0 rounded-xl border border-[#E5E7EB] object-cover"
+              //     />
+              //   ) : (
+              //     <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-[#FFF0EA] font-bold text-[#E8785A]">
+              //       {name.slice(0, 2).toUpperCase()}
+              //     </div>
+              //   )}
+              //   <div className="min-w-0 flex-1">
+              //     <div className="truncate font-syne text-sm font-bold text-[#111111] transition-colors group-hover:text-[#E8785A]">
+              //       {name}
+              //     </div>
+              //     <p className="mt-0.5 line-clamp-1 text-xs text-[#6B7280]">
+              //       {p.bio?.trim() || "No bio provided."}
+              //     </p>
+              //     <div className="mt-1.5 flex items-center gap-3 text-[11px] font-semibold text-[#374151]">
+              //       <span className="inline-flex items-center gap-1">
+              //         <FiBookOpen className="h-3 w-3 text-[#9CA3AF]" />
+              //         {p.book_num ?? 0} books
+              //       </span>
+              //       <span className="inline-flex items-center gap-1">
+              //         <FiUsers className="h-3 w-3 text-[#9CA3AF]" />
+              //         {p.followers_num ?? 0} followers
+              //       </span>
+              //     </div>
+              //   </div>
+              //   <span className="inline-flex shrink-0 items-center gap-1 text-xs font-bold text-[#006A61] transition-colors group-hover:text-[#E8785A]">
+              //     Open Profile
+              //     <FiArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
+              //   </span>
+              // </Link>
+            );
+          })}
+        </div>
+      )}
+    </section>
+  );
 }
 
 function formatLabel(value: string) {
@@ -210,34 +305,34 @@ export default function LibraryUserDetailsPage() {
 
   const modalUser: LibraryUser | null = data
     ? {
-        id: data.user.id,
-        displayName: data.user.name,
-        email: data.user.email || "",
-        lastSeen: data.user.lastSeen ?? null,
-        onlineAt: data.user.onlineAt ?? null,
-        offlineAt: data.user.offlineAt ?? null,
-        lastLoginAt: data.user.onlineAt ?? null,
-        phoneNumber: data.user.phoneNumber ?? null,
-        emailVerified: Boolean(data.user.emailVerified),
-        disabled: Boolean(data.user.disabled),
-        accountStatus:
-          data.user.accountStatus || (data.user.disabled ? "suspended" : "active"),
-        product: data.user.product || "library",
-        role: data.user.role || "user",
-        defaultRole: data.user.role || "user",
-        projectCount: 0,
-        bookCount: data.authorProfiles.reduce(
-          (sum, p) => sum + Number(p.number_of_books ?? 0),
-          0
-        ),
-        isAuthorProfile: data.authorProfiles.length > 0,
-        authorName:
-          data.authorProfiles.length > 0
-            ? String(data.authorProfiles[0].author_name ?? data.user.name)
-            : null,
-        online: Boolean(data.user.online),
-        sessionCount: data.userSessions.length,
-      }
+      id: data.user.id,
+      displayName: data.user.name,
+      email: data.user.email || "",
+      lastSeen: data.user.lastSeen ?? null,
+      onlineAt: data.user.onlineAt ?? null,
+      offlineAt: data.user.offlineAt ?? null,
+      lastLoginAt: data.user.onlineAt ?? null,
+      phoneNumber: data.user.phoneNumber ?? null,
+      emailVerified: Boolean(data.user.emailVerified),
+      disabled: Boolean(data.user.disabled),
+      accountStatus:
+        data.user.accountStatus || (data.user.disabled ? "suspended" : "active"),
+      product: data.user.product || "library",
+      role: data.user.role || "user",
+      defaultRole: data.user.role || "user",
+      projectCount: 0,
+      bookCount: data.authorProfiles.reduce(
+        (sum, p) => sum + Number(p.book_num ?? 0),
+        0
+      ),
+      isAuthorProfile: data.authorProfiles.length > 0,
+      authorName:
+        data.authorProfiles.length > 0
+          ? String(data.authorProfiles[0].name ?? data.user.name)
+          : null,
+      online: Boolean(data.user.online),
+      sessionCount: data.userSessions.length,
+    }
     : null;
 
   const handleUserUpdated = (updatedUser: LibraryUser) => {
@@ -345,25 +440,22 @@ export default function LibraryUserDetailsPage() {
                       {data.user.name}
                     </h2>
                     <span
-                      className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold border ${
-                        data.user.online
-                          ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                          : "bg-stone-100 text-stone-700 border-stone-200"
-                      }`}
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold border ${data.user.online
+                        ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                        : "bg-stone-100 text-stone-700 border-stone-200"
+                        }`}
                     >
                       <span
-                        className={`w-1.5 h-1.5 rounded-full ${
-                          data.user.online ? "bg-emerald-500 animate-pulse" : "bg-stone-400"
-                        }`}
+                        className={`w-1.5 h-1.5 rounded-full ${data.user.online ? "bg-emerald-500 animate-pulse" : "bg-stone-400"
+                          }`}
                       />
                       {data.user.online ? "Online" : "Offline"}
                     </span>
                     <span
-                      className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold border ${
-                        data.user.accountStatus === "suspended" || data.user.disabled
-                          ? "bg-red-50 text-red-700 border-red-200"
-                          : "bg-blue-50 text-blue-700 border-blue-200"
-                      }`}
+                      className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold border ${data.user.accountStatus === "suspended" || data.user.disabled
+                        ? "bg-red-50 text-red-700 border-red-200"
+                        : "bg-blue-50 text-blue-700 border-blue-200"
+                        }`}
                     >
                       {data.user.accountStatus === "suspended" || data.user.disabled
                         ? "Suspended"
@@ -409,39 +501,49 @@ export default function LibraryUserDetailsPage() {
                 </div>
               </div>
 
-              {isDeveloper && (
-                <div className="flex items-center gap-2 self-start sm:self-auto shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => setEditModalOpen(true)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-[#e6ac46] bg-[#e8b45a]/10 border border-[#e8b45a59] hover:bg-[#e8b45a35] transition-colors shadow-2xs"
-                  >
-                    <FiEdit2 className="w-3.5 h-3.5 text-[#e8b45a]" />
-                    <span>Edit User</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setDeleteModalOpen(true)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-red-600 bg-red-50/70 border border-red-200 hover:bg-red-100 hover:text-red-700 transition-colors shadow-2xs"
-                  >
-                    <FiTrash2 className="w-3.5 h-3.5" />
-                    <span>Delete User</span>
-                  </button>
-                </div>
-              )}
+              <div className="flex flex-col gap-2 items-center">
+                {isDeveloper && (
+                  <div className="flex items-center gap-2 self-start sm:self-auto shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setEditModalOpen(true)}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-[#e6ac46] bg-[#e8b45a]/10 border border-[#e8b45a59] hover:bg-[#e8b45a35] transition-colors shadow-2xs"
+                    >
+                      <FiEdit2 className="w-3.5 h-3.5 text-[#e8b45a]" />
+                      <span>Edit User</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDeleteModalOpen(true)}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-red-600 bg-red-50/70 border border-red-200 hover:bg-red-100 hover:text-red-700 transition-colors shadow-2xs"
+                    >
+                      <FiTrash2 className="w-3.5 h-3.5" />
+                      <span>Delete User</span>
+                    </button>
+                  </div>
+                )}
+                <AuthorProfileCards profiles={data.authorProfiles} />
+              </div>
             </div>
           </section>
 
           <div className="space-y-5">
+
+            {data.authorProfiles.length > 0 && (
+              <AuthorBooksSection
+                books={data.books ?? []}
+                onBooksChange={(books) =>
+                  setData((prev) => (prev ? { ...prev, books } : prev))
+                }
+                title="Author Books"
+                subtitle="All books created by this author, with chapters, pages, status, and actions."
+              />
+            )}
+
             <ActivitySection
               title="Library Sessions History (Online / Offline)"
               icon={FiClock}
               rows={data.userSessions}
-            />
-            <ActivitySection
-              title="Library Author Profiles"
-              icon={FiBookOpen}
-              rows={data.authorProfiles}
             />
           </div>
         </>

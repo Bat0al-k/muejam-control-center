@@ -111,7 +111,7 @@ export function LibraryKpiGrid() {
         </div>
         <div>
           <div className="text-2xl font-extrabold font-syne text-[#E8785A] tracking-tight">
-            {(kpiStats.pendingBooksBase + pendingBooks.length).toLocaleString()}
+            {(kpiStats.pendingBooksBase || pendingBooks.length).toLocaleString()}
           </div>
           <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[#E8785A] mt-2">
             <span className="w-2 h-2 rounded-full bg-[#E8785A]" />

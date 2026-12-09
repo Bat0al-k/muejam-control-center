@@ -1,9 +1,20 @@
 export type LibraryDateRangeOption =
+  | "all"
   | "7d"
   | "30d"
   | "this_month"
   | "prev_month"
   | "custom";
+
+export interface LibraryAuthorSearchItem {
+  userId: string;
+  email: string;
+  displayName: string;
+  role: string;
+  authorId: string | null;
+  authorName: string | null;
+  avatarUrl?: string;
+}
 
 export type SubmissionFilter = "all" | "pending" | "approved" | "issues";
 
@@ -27,6 +38,7 @@ export interface PendingBookItem {
   coverTitle: string;
   coverSubtitle: string;
   isbn?: string;
+  coverImageUrl?: string | null;
 }
 
 export interface SubmissionRecord {
@@ -38,6 +50,7 @@ export interface SubmissionRecord {
   authorEmail: string;
   authorInitials: string;
   authorAvatarBg: string;
+  authorAvatarUrl?: string;
   submittedDate: string;
   submittedTime: string;
   isToday?: boolean;
@@ -102,6 +115,57 @@ export type LibraryActiveDrawerType =
 
 // ________________________________________________________________________
 
+export interface AuthorBookItem {
+  id: string;
+  title: string;
+  coverImageUrl?: string;
+  category: string;
+  isbn: string;
+  chapterCount: number;
+  pageCount: number;
+  viewsCount: number;
+  status: SubmissionStatus;
+  rawStatus: string;
+  lastUpdated: string;
+  lastUpdatedAgo: string;
+}
+
+export interface LibraryAuthorProfileData {
+  author: {
+    id: string;
+    name: string;
+    bio: string | null;
+    imageUrl?: string;
+    bookCount: number;
+    followersCount: number;
+    userId: string | null;
+  };
+  account: {
+    id: string;
+    displayName: string | null;
+    email: string | null;
+    phoneNumber: string | null;
+    emailVerified: boolean;
+    disabled: boolean;
+    createdAt: string | null;
+    lastSeen: string | null;
+  } | null;
+  books: AuthorBookItem[];
+  stats: {
+    total: number;
+    approved: number;
+    pending: number;
+    changes: number;
+    rejected: number;
+    drafts: number;
+    totalPages: number;
+    totalChapters: number;
+    totalViews: number;
+  };
+}
+
+// ________________________________________________________________________
+
 export interface BookEditorialReview {
   id: string;
   bookTitle: string;
@@ -118,7 +182,9 @@ export interface BookEditorialReview {
   wordCount: string;
   chapterCount: number;
   assetArchiveSize: string;
+  coverImageUrl?: string;
   author: {
+    id?: string;
     name: string;
     avatarUrl?: string;
     avatarBg?: string;

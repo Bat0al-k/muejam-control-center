@@ -182,7 +182,8 @@ export interface AllUsersWithActivityResponse {
         created_at: string;
         updated_at: string;
     }[];
-    Voice_Studio_user_presence: {
+    // Voice_Studio_user_presence: {
+    Voice_Studio_user_session_presence: {
         user_id: string;
         is_online: boolean;
         last_seen: string | null;
@@ -193,14 +194,15 @@ export interface AllUsersWithActivityResponse {
         started_at: string;
         last_seen: string;
         ended_at: string | null;
-        user_agent: string | null;
-        ip_address: string | null;
+        // user_agent: string | null;
+        // ip_address: string | null;
     }[];
     Voice_Studio_projects: {
         id: string;
         user_id: string;
     }[];
-    libaray_user_presence: {
+    // libaray_user_presence: {
+    libaray_user_session_presence: {
         user_id: string;
         is_online: boolean;
         last_seen: string | null;
@@ -211,8 +213,8 @@ export interface AllUsersWithActivityResponse {
         started_at: string;
         last_seen: string;
         ended_at: string | null;
-        user_agent: string | null;
-        ip_address: string | null;
+        // user_agent: string | null;
+        // ip_address: string | null;
     }[];
     libaray_Autor: {
         id: string;
@@ -903,7 +905,8 @@ export async function getStudioUserActivityDetails(userId: string) {
                 account_status: string;
                 updated_at: string;
             } | null;
-            Voice_Studio_user_presence: {
+            // Voice_Studio_user_presence: {
+            Voice_Studio_user_session_presence: {
                 user_id: string;
                 is_online: boolean;
                 last_seen: string | null;
@@ -914,8 +917,8 @@ export async function getStudioUserActivityDetails(userId: string) {
                 started_at: string;
                 last_seen: string;
                 ended_at: string | null;
-                user_agent: string | null;
-                ip_address: string | null;
+                // user_agent: string | null;
+                // ip_address: string | null;
             }[];
         }>(
             `
@@ -925,9 +928,10 @@ export async function getStudioUserActivityDetails(userId: string) {
                     last_login_at
                     last_login_product
                     account_status
+                    created_at
                     updated_at
                 }
-                Voice_Studio_user_presence(where: { user_id: { _eq: $userId } }) {
+                Voice_Studio_user_session_presence(where: { user_id: { _eq: $userId } }) {
                     user_id
                     is_online
                     last_seen
@@ -937,13 +941,10 @@ export async function getStudioUserActivityDetails(userId: string) {
                     order_by: { last_seen: desc }
                     limit: 50
                 ) {
-                    id
                     user_id
                     started_at
                     last_seen
                     ended_at
-                    user_agent
-                    ip_address
                 }
             }
             `,
@@ -1038,7 +1039,8 @@ export async function getStudioUserActivityDetails(userId: string) {
     }));
 
     const activity = sessionDetailsResult.auth_user_activity_by_pk;
-    const presence = sessionDetailsResult.Voice_Studio_user_presence[0] ?? null;
+    // const presence = sessionDetailsResult.Voice_Studio_user_presence[0] ?? null;
+    const presence = sessionDetailsResult.Voice_Studio_user_session_presence[0] ?? null;
     const userSessions = sessionDetailsResult.Voice_Studio_user_sessions ?? [];
     const latestSession = userSessions[0] ?? null;
 
@@ -1061,11 +1063,11 @@ export async function getStudioUserActivityDetails(userId: string) {
     const offlineAt = isOnline
         ? null
         : latestSession?.ended_at ??
-          latestSession?.last_seen ??
-          presence?.last_seen ??
-          activity?.updated_at ??
-          user.last_seen ??
-          null;
+        latestSession?.last_seen ??
+        presence?.last_seen ??
+        activity?.updated_at ??
+        user.last_seen ??
+        null;
 
     return {
         user: {
@@ -1366,7 +1368,8 @@ export async function getStudioUsers(): Promise<StudioUsersData> {
     );
 
     const studioPresenceMap = new Map(
-        data.Voice_Studio_user_presence.map((item) => [item.user_id, item]),
+        // data.Voice_Studio_user_presence.map((item) => [item.user_id, item]),
+        data.Voice_Studio_user_session_presence.map((item) => [item.user_id, item]),
     );
 
     const studioSessionsMap = new Map<
@@ -1446,11 +1449,11 @@ export async function getStudioUsers(): Promise<StudioUsersData> {
         const offlineAt = online
             ? null
             : latestSession?.ended_at ??
-              latestSession?.last_seen ??
-              presence?.last_seen ??
-              activity?.updated_at ??
-              user.last_seen ??
-              null;
+            latestSession?.last_seen ??
+            presence?.last_seen ??
+            activity?.updated_at ??
+            user.last_seen ??
+            null;
 
         const lastSeen =
             presence?.last_seen ??
@@ -1652,4 +1655,4 @@ export async function createStudioPayment(input: CreateStudioPaymentInput) {
         amount: normalizePaymentAmount(created.amount, created.payment_method),
     };
 }
-
+

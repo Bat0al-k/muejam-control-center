@@ -1,785 +1,6 @@
-// "use client";
-
-// import React, { useState, useRef, useMemo } from "react";
-// import Link from "next/link";
-// import { useRouter } from "next/navigation";
-// import { useLibrary } from "@/features/library/context";
-// import {
-//   FiClock,
-//   FiX,
-//   FiCheck,
-//   FiCopy,
-//   FiList,
-//   FiZoomIn,
-//   FiZoomOut,
-//   FiMaximize2,
-//   FiMinimize2,
-//   FiUser,
-//   FiBookOpen,
-//   FiStar,
-//   FiEdit3,
-//   FiSend,
-//   FiPlus,
-//   FiCheckCircle,
-//   FiChevronLeft,
-//   FiChevronRight,
-//   FiArrowLeft,
-// } from "react-icons/fi";
-
-// interface EditorialReviewViewProps {
-//   bookId?: string;
-//   onBack?: () => void;
-// }
-
-// export function EditorialReviewView({ bookId, onBack }: EditorialReviewViewProps) {
-//   const router = useRouter();
-//   const { submissions, pendingBooks, approveBook, rejectBook, showToast } =
-//     useLibrary();
-
-//   // Find book from submissions or pending list, fallback to Distributed Systems default
-//   const matchedSubmission = useMemo(() => {
-//     if (!bookId) return submissions[0];
-//     const decoded = decodeURIComponent(bookId);
-//     return (
-//       submissions.find(
-//         (s) =>
-//           s.id === decoded ||
-//           s.title.toLowerCase() === decoded.toLowerCase() ||
-//           s.id.includes(decoded) ||
-//           decoded.includes(s.id)
-//       ) ||
-//       submissions.find((s) => s.id === "sub-distributed-systems") ||
-//       submissions[0]
-//     );
-//   }, [bookId, submissions]);
-
-//   const bookTitle = matchedSubmission?.title || "Distributed Systems at Scale";
-//   const authorName = matchedSubmission?.authorName || "Dr. Aris Thorne";
-//   const isbn = matchedSubmission?.isbn || "978-1-95432-019-2";
-//   const pagesCount = matchedSubmission?.pages?.replace(/\D/g, "") || "384";
-//   const category = matchedSubmission?.category || "Systems Engineering";
-//   const subtitle =
-//     matchedSubmission?.subtitle ||
-//     "Fault-Tolerant Architectures in Cloud Environments";
-//   const version = matchedSubmission?.version || "v2.4.0-RC1";
-//   const editorialQueue =
-//     matchedSubmission?.editorialQueue || "Technical Archival Tier 1";
-//   const submittedDate = matchedSubmission?.submittedDate || "April 12, 2025";
-
-//   // Document reader state
-//   const [currentPage, setCurrentPage] = useState(1);
-//   const totalDocumentPages = 312;
-//   const [zoomLevel, setZoomLevel] = useState<number>(100);
-//   const [isFullscreen, setIsFullscreen] = useState(false);
-//   const [tocOpen, setTocOpen] = useState(false);
-//   const [annotationOpen, setAnnotationOpen] = useState(false);
-//   const [annotationText, setAnnotationText] = useState("");
-//   const readerContainerRef = useRef<HTMLDivElement>(null);
-
-//   // Editorial feedback state
-//   const [selectedCategories, setSelectedCategories] = useState<string[]>([
-//     "Code Licensing",
-//   ]);
-//   const [feedbackText, setFeedbackText] = useState(
-//     `Chapter 4 review remarks:
-// 1. Figure 4.2: Please upload vector SVG source and confirmation of reprint clearance rights.
-// 2. In Listing 4.1 (Raft log append), the monotonic timestamp synchronization synchronization should reference the TrueTime API.`
-//   );
-//   const [notifyAuthor, setNotifyAuthor] = useState(true);
-//   const [status, setStatus] = useState<string>(
-//     matchedSubmission?.status || "Pending Review"
-//   );
-//   const feedbackInputRef = useRef<HTMLTextAreaElement>(null);
-
-//   const toggleCategory = (cat: string) => {
-//     setSelectedCategories((prev) =>
-//       prev.includes(cat) ? prev.filter((c) => c !== cat) : [...prev, cat]
-//     );
-//   };
-
-//   const handleApprove = () => {
-//     const matchedPending = pendingBooks.find((b) => b.title === bookTitle);
-//     if (matchedPending) {
-//       approveBook(matchedPending);
-//     } else {
-//       showToast(
-//         "success",
-//         `"${bookTitle}" has been approved and moved to the published catalog.`
-//       );
-//     }
-//     setStatus("Approved");
-//   };
-
-//   const handleReject = () => {
-//     const matchedPending = pendingBooks.find((b) => b.title === bookTitle);
-//     if (matchedPending) {
-//       rejectBook(matchedPending);
-//     } else {
-//       showToast("info", `"${bookTitle}" was marked as policy non-compliant.`);
-//     }
-//     setStatus("Rejected");
-//   };
-
-//   const handleRequestChanges = () => {
-//     feedbackInputRef.current?.scrollIntoView({ behavior: "smooth" });
-//     feedbackInputRef.current?.focus();
-//     showToast("info", "Specify required revisions in the Editorial Feedback panel.");
-//   };
-
-//   const handleSubmitChangeRequest = (e: React.FormEvent) => {
-//     e.preventDefault();
-//     if (!feedbackText.trim()) {
-//       showToast("error", "Please write revision instructions before submitting.");
-//       return;
-//     }
-//     setStatus("Changes Requested");
-//     showToast(
-//       "success",
-//       `Revision directives dispatched to ${authorName} with ${selectedCategories.length} flagged categories.`
-//     );
-//   };
-
-//   const handleClearDraft = () => {
-//     setFeedbackText("");
-//     setSelectedCategories([]);
-//     showToast("info", "Editorial draft cleared.");
-//   };
-
-//   const handleZoomIn = () => {
-//     setZoomLevel((z) => Math.min(150, z + 10));
-//   };
-
-//   const handleZoomOut = () => {
-//     setZoomLevel((z) => Math.max(70, z - 10));
-//   };
-
-//   const handleToggleFullscreen = () => {
-//     if (!document.fullscreenElement && readerContainerRef.current) {
-//       readerContainerRef.current.requestFullscreen?.();
-//       setIsFullscreen(true);
-//     } else if (document.exitFullscreen) {
-//       document.exitFullscreen?.();
-//       setIsFullscreen(false);
-//     }
-//   };
-
-//   const categoriesList = [
-//     "Format & Layout",
-//     "Code Licensing",
-//     "Citation Missing",
-//     "Typo / Grammar",
-//     "Scope Adjustment",
-//   ];
-
-//   return (
-//     <div className="space-y-5 max-w-[1440px] mx-auto pb-10">
-//       {/* 1. Header Navigation & Top Action Bar */}
-//       <div className="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-4 pb-2">
-//         <div className="space-y-1.5 min-w-0">
-//           {/* Breadcrumbs */}
-//           <div className="flex items-center gap-1.5 text-xs text-[#6B7280] flex-wrap">
-//             <Link
-//               href="/dashboard/library"
-//               className="hover:text-[#111111] transition-colors"
-//             >
-//               Library
-//             </Link>
-//             <span>&gt;</span>
-//             <Link
-//               href="/dashboard/library/books"
-//               className="hover:text-[#111111] transition-colors"
-//             >
-//               Book Reviews
-//             </Link>
-//             <span>&gt;</span>
-//             <span className="font-semibold text-[#111111] truncate max-w-xs sm:max-w-md">
-//               {bookTitle} (2nd Ed)
-//             </span>
-//           </div>
-
-//           {/* Title & Badges */}
-//           <div className="flex items-center gap-2.5 flex-wrap pt-0.5">
-//             <h1 className="text-xl sm:text-2xl lg:text-3xl font-extrabold text-[#111111] font-syne tracking-tight">
-//               Editorial Review: {bookTitle}
-//             </h1>
-
-//             <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[#F5F3FF] text-[#6366F1] border border-[#DDD6FE]">
-//               {version}
-//             </span>
-
-//             <span
-//               className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold border ${status === "Approved"
-//                   ? "bg-[#EAFBF1] text-[#065F46] border-[#A7F3D0]"
-//                   : status === "Rejected"
-//                     ? "bg-red-50 text-red-700 border-red-200"
-//                     : status === "Changes Requested"
-//                       ? "bg-blue-50 text-blue-700 border-blue-200"
-//                       : "bg-[#F5F3FF] text-[#6366F1] border-[#DDD6FE]"
-//                 }`}
-//             >
-//               <FiClock className="w-3.5 h-3.5" />
-//               <span>{status}</span>
-//             </span>
-//           </div>
-
-//           {/* Subtitle & Submitted metadata */}
-//           <p className="text-xs text-[#6B7280]">
-//             Submitted by <strong className="text-[#111111]">{authorName}</strong> on{" "}
-//             {submittedDate} • Editorial Queue:{" "}
-//             <span className="text-[#374151] font-medium">{editorialQueue}</span>
-//           </p>
-//         </div>
-
-//         {/* Top Right Action Buttons (Reject, Request Changes, Approve) */}
-//         <div className="flex items-center gap-2 sm:gap-2.5 flex-wrap self-start shrink-0">
-//           {/* Back button if passed onBack */}
-//           {onBack ? (
-//             <button
-//               type="button"
-//               onClick={onBack}
-//               className="px-3 py-2 rounded-xl border border-[#E5E7EB] hover:bg-slate-50 text-xs font-semibold text-[#374151] transition-colors flex items-center gap-1.5 cursor-pointer"
-//             >
-//               <FiArrowLeft className="w-4 h-4" />
-//               <span>Back</span>
-//             </button>
-//           ) : (
-//             <button
-//               type="button"
-//               onClick={() => router.push("/dashboard/library")}
-//               className="px-3 py-2 rounded-xl border border-[#E5E7EB] hover:bg-slate-50 text-xs font-semibold text-[#374151] transition-colors flex items-center gap-1.5 cursor-pointer"
-//             >
-//               <FiArrowLeft className="w-4 h-4" />
-//               <span>Back to Library</span>
-//             </button>
-//           )}
-
-//           {/* Reject Book Button */}
-//           <button
-//             type="button"
-//             onClick={handleReject}
-//             className="px-3.5 py-2 bg-[#FFF1F2] hover:bg-[#FFE4E6] text-[#E11D48] border border-[#FECDD3] rounded-xl text-xs font-bold transition-colors flex items-center gap-1.5 cursor-pointer shadow-2xs"
-//           >
-//             <FiX className="w-3.5 h-3.5" />
-//             <span>Reject Book</span>
-//           </button>
-
-//           {/* Request Changes Button */}
-//           <button
-//             type="button"
-//             onClick={handleRequestChanges}
-//             className="px-3.5 py-2 bg-[#F5F3FF] hover:bg-[#EDE9FE] text-[#6366F1] border border-[#DDD6FE] rounded-xl text-xs font-bold transition-colors flex items-center gap-1.5 cursor-pointer shadow-2xs"
-//           >
-//             <FiCopy className="w-3.5 h-3.5" />
-//             <span>Request Changes</span>
-//           </button>
-
-//           {/* Approve Book Button */}
-//           <button
-//             type="button"
-//             onClick={handleApprove}
-//             className="px-4 py-2 bg-[#006A61] hover:bg-[#005750] active:scale-[0.99] text-white rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 shadow-sm cursor-pointer"
-//           >
-//             <FiCheck className="w-4 h-4" />
-//             <span>Approve Book</span>
-//           </button>
-//         </div>
-//       </div>
-
-//       {/* 2. Main Two-Column Layout */}
-//       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-//         {/* LEFT COLUMN: Manuscript Reader / Document Viewer (approx 63% width) */}
-//         <div
-//           ref={readerContainerRef}
-//           className="lg:col-span-7 bg-white border border-[#E5E7EB] rounded-2xl shadow-xs overflow-hidden flex flex-col min-h-[820px]"
-//         >
-//           {/* Top Reader Toolbar */}
-//           <div className="px-4 py-3 border-b border-[#F0F0F2] bg-white flex items-center justify-between text-xs text-[#374151] select-none">
-//             <div className="flex items-center gap-3">
-//               {/* TOC Menu Toggle */}
-//               <div className="relative">
-//                 <button
-//                   type="button"
-//                   onClick={() => setTocOpen(!tocOpen)}
-//                   className="p-1.5 rounded-lg hover:bg-[#F3F4F6] text-[#6B7280] hover:text-[#111111] transition-colors"
-//                   title="Table of Contents"
-//                 >
-//                   <FiList className="w-4 h-4" />
-//                 </button>
-
-//                 {tocOpen && (
-//                   <div className="absolute left-0 mt-2 w-64 bg-white border border-[#E5E7EB] rounded-2xl shadow-xl z-30 p-3 text-xs space-y-1 animate-fade-in">
-//                     <span className="text-[10px] font-bold uppercase tracking-wider text-[#9CA3AF] px-2 block mb-1">
-//                       Table of Contents
-//                     </span>
-//                     <button
-//                       type="button"
-//                       onClick={() => {
-//                         setCurrentPage(1);
-//                         setTocOpen(false);
-//                       }}
-//                       className="w-full text-left px-2.5 py-1.5 rounded-lg bg-[#F5F3FF] text-[#6366F1] font-semibold"
-//                     >
-//                       Chapter 1: The Haunting of Foundations
-//                     </button>
-//                     <button
-//                       type="button"
-//                       onClick={() => {
-//                         setCurrentPage(34);
-//                         setTocOpen(false);
-//                       }}
-//                       className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-slate-50 text-[#374151]"
-//                     >
-//                       Chapter 2: Consensus &amp; Partitions
-//                     </button>
-//                     <button
-//                       type="button"
-//                       onClick={() => {
-//                         setCurrentPage(78);
-//                         setTocOpen(false);
-//                       }}
-//                       className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-slate-50 text-[#374151]"
-//                     >
-//                       Chapter 3: Raft Log Append Latency
-//                     </button>
-//                     <button
-//                       type="button"
-//                       onClick={() => {
-//                         setCurrentPage(120);
-//                         setTocOpen(false);
-//                       }}
-//                       className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-slate-50 text-[#374151]"
-//                     >
-//                       Chapter 4: Vector Clocks &amp; Reprints
-//                     </button>
-//                   </div>
-//                 )}
-//               </div>
-
-//               {/* Page Indicator */}
-//               <span className="font-semibold text-[#111111] text-xs">
-//                 Page {currentPage} of {totalDocumentPages}
-//               </span>
-//             </div>
-
-//             {/* Right toolbar controls: Zoom & Fullscreen */}
-//             <div className="flex items-center gap-2">
-//               <button
-//                 type="button"
-//                 onClick={handleZoomOut}
-//                 className="p-1.5 rounded-lg hover:bg-[#F3F4F6] text-[#6B7280] hover:text-[#111111] transition-colors"
-//                 title="Zoom Out"
-//               >
-//                 <FiZoomOut className="w-4 h-4" />
-//               </button>
-
-//               <span className="font-mono text-xs text-[#374151] px-1 font-semibold">
-//                 {zoomLevel}%
-//               </span>
-
-//               <button
-//                 type="button"
-//                 onClick={handleZoomIn}
-//                 className="p-1.5 rounded-lg hover:bg-[#F3F4F6] text-[#6B7280] hover:text-[#111111] transition-colors"
-//                 title="Zoom In"
-//               >
-//                 <FiZoomIn className="w-4 h-4" />
-//               </button>
-
-//               <button
-//                 type="button"
-//                 onClick={handleToggleFullscreen}
-//                 className="p-1.5 rounded-lg hover:bg-[#F3F4F6] text-[#6B7280] hover:text-[#111111] transition-colors ml-1"
-//                 title="Toggle Fullscreen"
-//               >
-//                 {isFullscreen ? (
-//                   <FiMinimize2 className="w-4 h-4" />
-//                 ) : (
-//                   <FiMaximize2 className="w-4 h-4" />
-//                 )}
-//               </button>
-//             </div>
-//           </div>
-
-//           {/* Reader Document Canvas (Background surface with Paper Page) */}
-//           <div className="flex-1 bg-[#F8FAFC] p-4 sm:p-8 flex items-center justify-center overflow-auto relative">
-//             {/* The White Page */}
-//             <div
-//               style={{ transform: `scale(${zoomLevel / 100})`, transformOrigin: "top center" }}
-//               className="w-full max-w-[560px] bg-white rounded-xl shadow-lg border border-[#E5E7EB] p-8 sm:p-12 text-[#1F2937] transition-transform duration-150 relative min-h-[680px]"
-//             >
-//               {/* Marginal Annotation Pin (Left Margin) */}
-//               <div className="absolute -left-3 sm:-left-4 top-24">
-//                 <button
-//                   type="button"
-//                   onClick={() => setAnnotationOpen(!annotationOpen)}
-//                   className="w-7 h-7 rounded-lg bg-[#CCFBF1] text-[#0F766E] border border-[#99F6E4] flex items-center justify-center shadow-xs cursor-pointer hover:scale-105 transition-transform"
-//                   title="Add inline marginal note"
-//                 >
-//                   <FiPlus className="w-4 h-4" />
-//                 </button>
-
-//                 {/* Inline Annotation Popover */}
-//                 {annotationOpen && (
-//                   <div className="absolute left-9 top-0 w-64 bg-white border border-[#E5E7EB] rounded-2xl shadow-xl z-20 p-3 space-y-2 text-xs">
-//                     <div className="flex items-center justify-between">
-//                       <span className="font-bold text-[#111111] text-[11px]">
-//                         Marginal Annotation
-//                       </span>
-//                       <button
-//                         type="button"
-//                         onClick={() => setAnnotationOpen(false)}
-//                         className="text-[#9CA3AF] hover:text-[#111111]"
-//                       >
-//                         <FiX className="w-3.5 h-3.5" />
-//                       </button>
-//                     </div>
-//                     <textarea
-//                       rows={2}
-//                       value={annotationText}
-//                       onChange={(e) => setAnnotationText(e.target.value)}
-//                       placeholder="Attach note to Paragraph 1..."
-//                       className="w-full p-2 border border-[#D1D5DB] rounded-lg text-xs outline-none focus:border-[#006A61] resize-none"
-//                     />
-//                     <button
-//                       type="button"
-//                       onClick={() => {
-//                         if (annotationText.trim()) {
-//                           showToast("info", "Annotation pinned to page 1.");
-//                           setAnnotationText("");
-//                           setAnnotationOpen(false);
-//                         }
-//                       }}
-//                       className="w-full py-1.5 rounded-lg bg-[#006A61] text-white font-bold text-[11px]"
-//                     >
-//                       Pin Note
-//                     </button>
-//                   </div>
-//                 )}
-//               </div>
-
-//               {/* Chapter Header */}
-//               <div className="text-center pt-2 pb-6">
-//                 <h2 className="font-serif tracking-[0.25em] text-lg sm:text-xl font-bold text-[#111111] uppercase">
-//                   CHAPTER ONE
-//                 </h2>
-//                 <div className="w-12 h-0.5 bg-[#D1D5DB] mx-auto mt-3" />
-//               </div>
-
-//               {/* Manuscript Prose Content */}
-//               <div className="font-serif text-[14px] sm:text-[15px] leading-[2] text-[#24292F] space-y-5 text-justify">
-//                 <p>
-//                   No live organism can continue for long to exist sanely under
-//                   conditions of absolute reality; even larks and katydids are
-//                   supposed, by some, to dream. Hill House, not sane, stood by
-//                   itself against its hills, holding darkness within; it had
-//                   stood so for eighty years and might stand for eighty more.
-//                 </p>
-
-//                 <p>
-//                   Within, walls continued upright, bricks met neatly, floors
-//                   were firm, and doors were sensibly shut; silence lay steadily
-//                   against the wood and stone of Hill House, and whatever walked
-//                   there, walked alone.
-//                 </p>
-
-//                 <p>
-//                   Dr. John Montague was a doctor of philosophy; he had taken his
-//                   degree in anthropology, feeling obscurely that in this field
-//                   he might come closest to his true vocation, the analysis of
-//                   supernatural manifestations. He was scrupulous in his use of
-//                   his title, because his investigations being so unscientific,
-//                   he hoped to borrow an air of respectability, even scholarly
-//                   authority, from his education.
-//                 </p>
-//               </div>
-//             </div>
-//           </div>
-
-//           {/* Bottom Reader Footer: Previous & Next Page */}
-//           <div className="px-5 py-3 border-t border-[#F0F0F2] bg-white flex items-center justify-between text-xs text-[#6B7280]">
-//             <button
-//               type="button"
-//               onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-//               disabled={currentPage === 1}
-//               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#E5E7EB] hover:bg-slate-50 text-[#374151] font-semibold transition-colors disabled:opacity-40 cursor-pointer"
-//             >
-//               <FiChevronLeft className="w-4 h-4" />
-//               <span>Previous</span>
-//             </button>
-
-//             <span className="font-mono text-xs text-[#9CA3AF]">
-//               {currentPage} / {totalDocumentPages}
-//             </span>
-
-//             <button
-//               type="button"
-//               onClick={() =>
-//                 setCurrentPage((p) => Math.min(totalDocumentPages, p + 1))
-//               }
-//               disabled={currentPage === totalDocumentPages}
-//               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#E5E7EB] hover:bg-slate-50 text-[#374151] font-semibold transition-colors disabled:opacity-40 cursor-pointer"
-//             >
-//               <span>Next</span>
-//               <FiChevronRight className="w-4 h-4" />
-//             </button>
-//           </div>
-//         </div>
-
-//         {/* RIGHT COLUMN: 3 Metacards (Book Info, Author Dossier, Editorial Feedback) (approx 37% width) */}
-//         <div className="lg:col-span-5 space-y-4">
-//           {/* CARD 1: BOOK SUMMARY CARD */}
-//           <div className="bg-white border border-[#E5E7EB] rounded-2xl p-5 shadow-xs space-y-4">
-//             <div className="flex items-start gap-4">
-//               {/* Cover Thumbnail */}
-//               <div className="w-[82px] h-[112px] rounded-xl bg-gradient-to-b from-[#0A1128] via-[#101F42] to-[#050814] border border-slate-700 p-2 flex flex-col justify-between text-white shrink-0 shadow-sm relative overflow-hidden">
-//                 <div className="text-[8px] font-extrabold tracking-wider text-amber-300 uppercase leading-tight">
-//                   AT SCALE
-//                   <div className="text-[5px] text-amber-200/70 font-normal mt-0.5">
-//                     2nd Ed
-//                   </div>
-//                 </div>
-//                 <div className="my-auto flex items-center justify-center">
-//                   <div className="w-9 h-9 rounded-full border border-amber-400/40 bg-amber-400/10 flex items-center justify-center">
-//                     <div className="w-4 h-4 rotate-45 border border-cyan-300/60 bg-cyan-400/20" />
-//                   </div>
-//                 </div>
-//                 <div className="text-[6px] text-slate-300 font-mono text-center truncate">
-//                   DISTRIBUTED SYSTEMS
-//                 </div>
-//               </div>
-
-//               {/* Title & Details */}
-//               <div className="min-w-0 space-y-1">
-//                 <span className="text-[11px] font-semibold text-[#6B7280]">
-//                   {category}
-//                 </span>
-
-//                 <h3 className="text-base sm:text-lg font-bold font-syne text-[#111111] leading-snug">
-//                   {bookTitle}
-//                 </h3>
-
-//                 <p className="text-xs text-[#6B7280] leading-relaxed">
-//                   {subtitle}
-//                 </p>
-
-//                 <p className="text-[11px] font-mono text-[#9CA3AF] pt-0.5">
-//                   ISBN: {isbn}
-//                 </p>
-//               </div>
-//             </div>
-
-//             {/* 4-Grid Stats */}
-//             <div className="grid grid-cols-2 gap-3 pt-3 border-t border-[#F0F0F2]">
-//               <div className="space-y-0.5">
-//                 <span className="text-[11px] text-[#6B7280] block">Page Count</span>
-//                 <span className="text-lg font-bold font-syne text-[#111111]">
-//                   {pagesCount}
-//                 </span>
-//               </div>
-
-//               <div className="space-y-0.5">
-//                 <span className="text-[11px] text-[#6B7280] block">Word Count</span>
-//                 <span className="text-lg font-bold font-syne text-[#111111]">
-//                   {matchedSubmission?.wordCount || "112.4k"}
-//                 </span>
-//               </div>
-
-//               <div className="space-y-0.5">
-//                 <span className="text-[11px] text-[#6B7280] block">
-//                   Chapter Count
-//                 </span>
-//                 <span className="text-lg font-bold font-syne text-[#111111]">
-//                   {matchedSubmission?.chapterCount || 42}
-//                 </span>
-//               </div>
-
-//               <div className="space-y-0.5">
-//                 <span className="text-[11px] text-[#6B7280] block">
-//                   Asset Archive
-//                 </span>
-//                 <span className="text-lg font-bold font-syne text-[#111111]">
-//                   {matchedSubmission?.assetArchive || "14.8 MB"}
-//                 </span>
-//               </div>
-//             </div>
-//           </div>
-
-//           {/* CARD 2: AUTHOR DOSSIER */}
-//           <div className="bg-white border border-[#E5E7EB] rounded-2xl p-5 shadow-xs space-y-4">
-//             <div className="flex items-center justify-between">
-//               <span className="text-[11px] font-bold uppercase tracking-wider text-[#6B7280]">
-//                 AUTHOR DOSSIER
-//               </span>
-
-//               <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
-//                 <FiCheckCircle className="w-3 h-3 text-emerald-600" />
-//                 <span>Verified</span>
-//               </span>
-//             </div>
-
-//             {/* Profile Row */}
-//             <div className="flex items-center gap-3.5">
-//               <div className="w-12 h-12 rounded-full bg-slate-200 border border-slate-300 flex items-center justify-center font-bold text-sm text-[#111111] shrink-0 overflow-hidden">
-//                 <span className="font-syne">AT</span>
-//               </div>
-
-//               <div className="min-w-0 space-y-0.5">
-//                 <h4 className="text-sm font-bold text-[#111111]">{authorName}</h4>
-//                 <p className="text-xs text-[#6B7280]">
-//                   {matchedSubmission?.authorDegree || "PhD Computer Science, MIT"}
-//                 </p>
-//                 <p className="text-xs font-mono text-[#9CA3AF] truncate">
-//                   {matchedSubmission?.authorEmail || "a.thorne@nexus-research.io"}
-//                 </p>
-//               </div>
-//             </div>
-
-//             {/* Meta Row: 6 Books • 4.9 Avg • Tier 1 Author */}
-//             <div className="flex items-center gap-2 text-xs text-[#374151] pt-1">
-//               <span className="inline-flex items-center gap-1">
-//                 <FiBookOpen className="w-3.5 h-3.5 text-[#6B7280]" />
-//                 <span>{matchedSubmission?.authorBooksCount || 6} Books</span>
-//               </span>
-//               <span>•</span>
-//               <span className="inline-flex items-center gap-1 font-semibold text-amber-600">
-//                 <FiStar className="w-3.5 h-3.5 fill-amber-500 text-amber-500" />
-//                 <span>{matchedSubmission?.authorRating || "4.9"} Avg</span>
-//               </span>
-//               <span>•</span>
-//               <span className="text-[#6B7280]">
-//                 {matchedSubmission?.authorTier || "Tier 1 Author"}
-//               </span>
-//             </div>
-
-//             {/* View Profile Button */}
-//             <Link
-//               href="/dashboard/library/authors"
-//               className="w-full flex items-center justify-center gap-2 py-2 rounded-xl bg-[#FAF8F5] hover:bg-[#F3F4F6] border border-[#E5E7EB] text-xs font-bold text-[#111111] transition-colors"
-//             >
-//               <FiUser className="w-3.5 h-3.5 text-[#6B7280]" />
-//               <span>View Profile</span>
-//             </Link>
-//           </div>
-
-//           {/* CARD 3: EDITORIAL FEEDBACK */}
-//           <div className="bg-white border border-[#E5E7EB] rounded-2xl p-5 shadow-xs space-y-4">
-//             <div className="flex items-center justify-between">
-//               <div className="flex items-center gap-2">
-//                 <FiEdit3 className="w-4 h-4 text-[#6366F1]" />
-//                 <h3 className="text-sm font-bold font-syne text-[#111111]">
-//                   Editorial Feedback
-//                 </h3>
-//               </div>
-//               <span className="text-xs font-mono text-[#9CA3AF]">
-//                 Step 2 of 2
-//               </span>
-//             </div>
-
-//             <p className="text-xs text-[#6B7280] leading-relaxed">
-//               Tag issues and specify required manuscript corrections before
-//               re-submitting to technical layout.
-//             </p>
-
-//             {/* Flagged Issue Categories */}
-//             <div className="space-y-2">
-//               <span className="text-[11px] font-bold text-[#374151] uppercase tracking-wider block">
-//                 Flagged Issue Categories
-//               </span>
-//               <div className="flex items-center gap-1.5 flex-wrap">
-//                 {categoriesList.map((cat) => {
-//                   const isSelected = selectedCategories.includes(cat);
-//                   return (
-//                     <button
-//                       key={cat}
-//                       type="button"
-//                       onClick={() => toggleCategory(cat)}
-//                       className={`px-3 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer ${isSelected
-//                           ? "bg-[#2520B8] text-white shadow-2xs"
-//                           : "bg-[#F1F5F9] text-[#475569] hover:bg-[#E2E8F0]"
-//                         }`}
-//                     >
-//                       {cat}
-//                     </button>
-//                   );
-//                 })}
-//               </div>
-//             </div>
-
-//             {/* Detailed Revision Directives */}
-//             <form onSubmit={handleSubmitChangeRequest} className="space-y-3 pt-1">
-//               <div className="flex items-center justify-between text-xs">
-//                 <label className="font-bold text-[#374151]">
-//                   Detailed Revision Directives
-//                 </label>
-//                 <span className="font-mono text-[#9CA3AF]">
-//                   {feedbackText.length} chars
-//                 </span>
-//               </div>
-
-//               <textarea
-//                 ref={feedbackInputRef}
-//                 rows={5}
-//                 value={feedbackText}
-//                 onChange={(e) => setFeedbackText(e.target.value)}
-//                 placeholder="Write specific feedback remarks and required adjustments..."
-//                 className="w-full p-3 bg-white border border-[#D1D5DB] focus:border-[#2520B8] focus:ring-2 focus:ring-[#2520B8]/10 rounded-xl text-xs text-[#111111] leading-relaxed outline-none resize-none transition-all"
-//               />
-
-//               {/* Notify Checkbox */}
-//               <div className="flex items-start gap-2.5 pt-1">
-//                 <input
-//                   type="checkbox"
-//                   id="notifyAuthorCheckbox"
-//                   checked={notifyAuthor}
-//                   onChange={(e) => setNotifyAuthor(e.target.checked)}
-//                   className="w-4 h-4 rounded text-[#2520B8] focus:ring-[#2520B8] mt-0.5 cursor-pointer"
-//                 />
-//                 <label
-//                   htmlFor="notifyAuthorCheckbox"
-//                   className="text-xs text-[#374151] cursor-pointer"
-//                 >
-//                   <span className="font-semibold block">
-//                     Notify author via email &amp; direct message
-//                   </span>
-//                   <span className="text-[11px] text-[#9CA3AF]">
-//                     Automated dispatch upon ticket status change
-//                   </span>
-//                 </label>
-//               </div>
-
-//               {/* Submit Change Request Action */}
-//               <div className="space-y-2 pt-2">
-//                 <button
-//                   type="submit"
-//                   className="w-full py-2.5 px-4 bg-[#2520B8] hover:bg-[#1D1996] active:scale-[0.99] text-white rounded-xl text-xs font-bold transition-all shadow-sm flex items-center justify-center gap-2 cursor-pointer"
-//                 >
-//                   <FiSend className="w-3.5 h-3.5" />
-//                   <span>Submit Change Request</span>
-//                 </button>
-
-//                 <button
-//                   type="button"
-//                   onClick={handleClearDraft}
-//                   className="w-full text-center text-xs text-[#6B7280] hover:text-[#111111] font-semibold py-1 cursor-pointer transition-colors"
-//                 >
-//                   Cancel / Clear Draft
-//                 </button>
-//               </div>
-//             </form>
-//           </div>
-//         </div>
-//       </div>
-//     </div>
-//   );
-// }
-
-// export default EditorialReviewView;
-
-
-
 "use client";
 
-import React, { useRef, useState } from "react";
+import React, { useRef, useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 // import { useRouter } from "next/navigation";
 import { useLibrary } from "@/features/library/context";
@@ -787,6 +8,11 @@ import {
   BookEditorialReview,
   SubmissionStatus,
 } from "@/features/library/library.types";
+import type { BookWorkflowDetails } from "@/features/library/review-workflow.types";
+import {
+  PreviousReviewsCard,
+  VersionComparisonBanner,
+} from "./EditorialWorkflowPanels";
 import {
   FiX,
   FiCheckCircle,
@@ -802,10 +28,9 @@ import {
   FiBookOpen,
   FiCheck,
   FiFileText,
-  // FiExternalLink,
-  // FiArrowRight,
-  // FiClock,
+  FiLoader,
 } from "react-icons/fi";
+
 
 interface EditorialReviewViewProps {
   initialReview: BookEditorialReview;
@@ -824,6 +49,7 @@ export function EditorialReviewView({ initialReview }: EditorialReviewViewProps)
   const { showToast, approveBook, rejectBook } = useLibrary();
 
   const [review, setReview] = useState<BookEditorialReview>(initialReview);
+  // const [data, setData] = useState<LibraryUserDetails | null>(null);
   const [currentChapterIdx, setCurrentChapterIdx] = useState(0);
   const [currentPage, setCurrentPage] = useState(1);
   const totalPages = review.pageCount || 312;
@@ -835,16 +61,79 @@ export function EditorialReviewView({ initialReview }: EditorialReviewViewProps)
   const readerContainerRef = useRef<HTMLDivElement>(null);
 
 
-  // Editorial Feedback State
-  const [flaggedIssues, setFlaggedIssues] = useState<string[]>(
-    review.flaggedIssues || ["Code Licensing"]
-  );
-  const [revisionDirectives, setRevisionDirectives] = useState(
-    review.revisionDirectives ||
-    "Chapter 4 review remarks:\n1. Figure 4.2: Please upload vector SVG source and confirmation of reprint clearance rights.\n2. In Listing 4.1 (Raft log append), the monotonic timestamp synchronization..."
-  );
+  // Editorial Feedback State (starts empty so Request Changes requires at least one note)
+  const [flaggedIssues, setFlaggedIssues] = useState<string[]>([]);
+  const [revisionDirectives, setRevisionDirectives] = useState("");
   const [notifyAuthor, setNotifyAuthor] = useState(true);
   const [autoDispatch, setAutoDispatch] = useState(true);
+  const [submittingAction, setSubmittingAction] = useState<
+    "approve" | "changes" | "reject" | null
+  >(null);
+
+  // Reject reason modal state (Section 6 & 11: Reject requires a reason)
+  const [rejectModalOpen, setRejectModalOpen] = useState(false);
+  const [rejectReason, setRejectReason] = useState("");
+
+  // Live Review Workflow state (versions, previous reviews, live chapters)
+  const [workflow, setWorkflow] = useState<BookWorkflowDetails | null>(null);
+  const [workflowLoading, setWorkflowLoading] = useState(true);
+
+  const loadWorkflow = useCallback(async () => {
+    try {
+      setWorkflowLoading(true);
+      const res = await fetch(
+        `/api/library/books/${encodeURIComponent(initialReview.id)}/workflow`,
+        { cache: "no-store" }
+      );
+      if (!res.ok) return;
+      const details = (await res.json()) as BookWorkflowDetails;
+      setWorkflow(details);
+
+      // Sync live chapters & version into reader state
+      setReview((prev) => {
+        const mappedStatus: SubmissionStatus =
+          details.book.reviewStatus === "approved"
+            ? "Approved"
+            : details.book.reviewStatus === "rejected"
+              ? "Rejected"
+              : details.book.reviewStatus === "edit_requested" ||
+                  details.book.reviewStatus === "changes_requested"
+                ? "Changes Requested"
+                : details.book.reviewStatus === "draft"
+                  ? "Draft"
+                  : "Pending Review";
+
+        const liveChapters =
+          details.liveChapters.length > 0
+            ? details.liveChapters.map((ch) => ({
+                number: ch.chapter_num,
+                title: ch.title,
+                subtitle: details.book.title,
+                paragraphs:
+                  ch.paragraphs.length > 0
+                    ? ch.paragraphs
+                    : ["(No paragraph content in this chapter)"],
+              }))
+            : prev.chapters;
+
+        return {
+          ...prev,
+          version: `v${details.currentVersion}`,
+          status: mappedStatus,
+          chapters: liveChapters,
+          chapterCount: liveChapters.length || prev.chapterCount,
+        };
+      });
+    } catch (err) {
+      console.error("Failed to load book workflow:", err);
+    } finally {
+      setWorkflowLoading(false);
+    }
+  }, [initialReview.id]);
+
+  useEffect(() => {
+    loadWorkflow();
+  }, [loadWorkflow]);
 
   // Inline comment marker on canvas
   const [inlineCommentOpen, setInlineCommentOpen] = useState(false);
@@ -881,57 +170,155 @@ export function EditorialReviewView({ initialReview }: EditorialReviewViewProps)
     }
   };
 
-  const handleApprove = () => {
-    setReview((prev) => ({ ...prev, status: "Approved" }));
-    approveBook({
-      id: review.id,
-      category: review.category,
-      timeAgo: "Just now",
-      title: review.bookTitle,
-      author: review.author.name,
-      pages: review.pageCount,
-      fileSize: review.assetArchiveSize,
-      secondaryAction: "Inspect",
-      coverTheme: "teal",
-      coverTitle: review.bookTitle.toUpperCase(),
-      coverSubtitle: review.isbn,
-      isbn: review.isbn,
-    });
-    showToast(
-      "success",
-      `"${review.bookTitle}" has been approved and moved to the publishing catalog.`
-    );
+  const handleApprove = async () => {
+    try {
+      setSubmittingAction("approve");
+      const res = await fetch(
+        `/api/library/books/${encodeURIComponent(review.id)}/review`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            decision: "approved",
+            adminNotes:
+              revisionDirectives.trim() || "All changes are approved.",
+            flaggedIssues: [],
+          }),
+        }
+      );
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(json.message || "Failed to approve book.");
+      }
+
+      setReview((prev) => ({ ...prev, status: "Approved" }));
+      setRevisionDirectives("");
+      approveBook({
+        id: review.id,
+        category: review.category,
+        timeAgo: "Just now",
+        title: review.bookTitle,
+        author: review.author.name,
+        pages: review.pageCount,
+        fileSize: review.assetArchiveSize,
+        secondaryAction: "Inspect",
+        coverTheme: "teal",
+        coverTitle: review.bookTitle.toUpperCase(),
+        coverSubtitle: review.isbn,
+        isbn: review.isbn,
+      });
+      await loadWorkflow();
+    } catch (err) {
+      showToast(
+        "error",
+        err instanceof Error ? err.message : "Failed to approve book."
+      );
+    } finally {
+      setSubmittingAction(null);
+    }
   };
 
-  const handleReject = () => {
-    setReview((prev) => ({ ...prev, status: "Rejected" }));
-    rejectBook({
-      id: review.id,
-      category: review.category,
-      timeAgo: "Just now",
-      title: review.bookTitle,
-      author: review.author.name,
-      pages: review.pageCount,
-      fileSize: review.assetArchiveSize,
-      secondaryAction: "Quick Reject",
-      coverTheme: review.coverTheme || "slate",
-      coverTitle: review.bookTitle.toUpperCase(),
-      coverSubtitle: review.isbn,
-      isbn: review.isbn,
-    });
-    showToast(
-      "error",
-      `"${review.bookTitle}" was rejected due to editorial non-compliance.`
-    );
-  };
-
-  const handleSubmitChangeRequest = (e: React.FormEvent) => {
+  const handleConfirmReject = async (e: React.FormEvent) => {
     e.preventDefault();
-    setReview((prev) => ({ ...prev, status: "Changes Requested" }));
-    showToast(
-      "info",
-      `Change request dispatched to ${review.author.name}. Ticket status updated.`
-    );
+    const reason = rejectReason.trim();
+    if (!reason) {
+      showToast("error", "Please enter a reason before rejecting this book.");
+      return;
+    }
+
+    try {
+      setSubmittingAction("reject");
+      const res = await fetch(
+        `/api/library/books/${encodeURIComponent(review.id)}/review`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            decision: "rejected",
+            adminNotes: reason,
+            flaggedIssues,
+          }),
+        }
+      );
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(json.message || "Failed to reject book.");
+      }
+
+      setReview((prev) => ({ ...prev, status: "Rejected" }));
+      setRejectModalOpen(false);
+      setRejectReason("");
+      rejectBook({
+        id: review.id,
+        category: review.category,
+        timeAgo: "Just now",
+        title: review.bookTitle,
+        author: review.author.name,
+        pages: review.pageCount,
+        fileSize: review.assetArchiveSize,
+        secondaryAction: "Quick Reject",
+        coverTheme: review.coverTheme || "slate",
+        coverTitle: review.bookTitle.toUpperCase(),
+        coverSubtitle: review.isbn,
+        isbn: review.isbn,
+      });
+      await loadWorkflow();
+    } catch (err) {
+      showToast(
+        "error",
+        err instanceof Error ? err.message : "Failed to reject book."
+      );
+    } finally {
+      setSubmittingAction(null);
+    }
+  };
+
+  const handleSubmitChangeRequest = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const notes = revisionDirectives.trim();
+    if (!notes) {
+      showToast(
+        "error",
+        "Please write at least one revision note before requesting changes."
+      );
+      return;
+    }
+
+    try {
+      setSubmittingAction("changes");
+      const res = await fetch(
+        `/api/library/books/${encodeURIComponent(review.id)}/review`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            decision: "changes_requested",
+            adminNotes: notes,
+            flaggedIssues,
+          }),
+        }
+      );
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(json.message || "Failed to submit change request.");
+      }
+
+      setReview((prev) => ({ ...prev, status: "Changes Requested" }));
+      setRevisionDirectives("");
+      setFlaggedIssues([]);
+      showToast(
+        "info",
+        `Change request saved and notification sent to ${review.author.name}.`
+      );
+      await loadWorkflow();
+    } catch (err) {
+      showToast(
+        "error",
+        err instanceof Error ? err.message : "Failed to submit change request."
+      );
+    } finally {
+      setSubmittingAction(null);
+    }
   };
 
   const handleAddInlineComment = () => {
@@ -1019,8 +406,19 @@ export function EditorialReviewView({ initialReview }: EditorialReviewViewProps)
             </h1>
 
             <span className="px-2.5 py-0.5 rounded-full text-[11px] font-mono font-semibold bg-purple-50 text-purple-700 border border-purple-200 shadow-2xs">
-              {review.version}
+              {workflow ? `v${workflow.currentVersion}` : review.version}
             </span>
+
+            {workflow?.workflowBucket === "resubmitted" && (
+              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[#FFF3EE] text-[#E8785A] border border-[#FCD9CE]">
+                Resubmitted
+              </span>
+            )}
+            {workflow?.workflowBucket === "awaiting_revision" && (
+              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-blue-50 text-blue-700 border border-blue-200">
+                Awaiting Revision
+              </span>
+            )}
 
             {renderStatusBadge(review.status)}
           </div>
@@ -1042,8 +440,9 @@ export function EditorialReviewView({ initialReview }: EditorialReviewViewProps)
           {/* Reject */}
           <button
             type="button"
-            onClick={handleReject}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 transition-all cursor-pointer shadow-2xs"
+            disabled={submittingAction !== null}
+            onClick={() => setRejectModalOpen(true)}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 transition-all cursor-pointer shadow-2xs disabled:opacity-50"
           >
             <FiX className="w-3.5 h-3.5" />
             <span>Reject Book</span>
@@ -1052,12 +451,13 @@ export function EditorialReviewView({ initialReview }: EditorialReviewViewProps)
           {/* Request Changes */}
           <button
             type="button"
+            disabled={submittingAction !== null}
             onClick={() => {
               const el = document.getElementById("editorial-directives");
               el?.scrollIntoView({ behavior: "smooth" });
               el?.focus();
             }}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold text-[#2520B8] bg-purple-50/70 hover:bg-purple-100 border border-[#2520B8]/30 transition-all cursor-pointer shadow-2xs"
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold text-[#2520B8] bg-purple-50/70 hover:bg-purple-100 border border-[#2520B8]/30 transition-all cursor-pointer shadow-2xs disabled:opacity-50"
           >
             <FiFileText className="w-3.5 h-3.5" />
             <span>Request Changes</span>
@@ -1066,14 +466,33 @@ export function EditorialReviewView({ initialReview }: EditorialReviewViewProps)
           {/* Approve Book */}
           <button
             type="button"
+            disabled={submittingAction !== null}
             onClick={handleApprove}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold text-white bg-[#006A61] hover:bg-[#065F46] active:scale-[0.99] transition-all cursor-pointer shadow-sm"
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold text-white bg-[#006A61] hover:bg-[#065F46] active:scale-[0.99] transition-all cursor-pointer shadow-sm disabled:opacity-50"
           >
-            <FiCheckCircle className="w-3.5 h-3.5 text-emerald-300" />
+            {submittingAction === "approve" ? (
+              <FiLoader className="w-3.5 h-3.5 animate-spin" />
+            ) : (
+              <FiCheckCircle className="w-3.5 h-3.5 text-emerald-300" />
+            )}
             <span>Approve Book</span>
           </button>
         </div>
       </div>
+
+      {/* Author's Latest Revision Note & Version Comparison (Sections 1 & 10) */}
+      {workflow?.submissions[0]?.authorNotes && (
+        <div className="rounded-2xl border border-[#FCD9CE] bg-[#FFF8F6] px-5 py-3.5 text-xs text-[#374151]">
+          <span className="font-syne font-bold text-[#E8785A] mr-2">
+            Author Revision Note (v{workflow.currentVersion}):
+          </span>
+          <span>{workflow.submissions[0].authorNotes}</span>
+        </div>
+      )}
+
+      {workflow && workflow.submissions.length >= 2 && (
+        <VersionComparisonBanner submissions={workflow.submissions} />
+      )}
 
       {/* 2. Main Two-Column Layout */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
@@ -1354,19 +773,29 @@ export function EditorialReviewView({ initialReview }: EditorialReviewViewProps)
           {/* Card 1: Book Specs & Metrics */}
           <div className="bg-white border border-[#E5E7EB] rounded-2xl p-5 shadow-xs space-y-4">
             <div className="flex items-start gap-4">
-              {/* Cover Thumbnail with 2nd Ed tag */}
+              {/* Cover Thumbnail with Edition tag */}
               <div className="relative shrink-0">
-                <div className="w-[84px] h-[116px] rounded-xl bg-gradient-to-b from-[#0A1128] via-[#101F42] to-[#050814] border border-slate-700 p-2 flex flex-col justify-between text-white shadow-md overflow-hidden">
-                  <div className="text-[8px] font-extrabold tracking-wider text-amber-300 uppercase leading-tight">
-                    {review.bookTitle}
+                {review.coverImageUrl ? (
+                  <div className="w-[84px] h-[116px] rounded-xl overflow-hidden border border-[#E5E7EB] bg-slate-100 shadow-md relative">
+                    <img
+                      src={review.coverImageUrl}
+                      alt={review.bookTitle}
+                      className="w-full h-full object-cover"
+                    />
                   </div>
-                  <div className="w-7 h-7 mx-auto rounded-full border border-amber-400/40 bg-amber-400/10 flex items-center justify-center">
-                    <div className="w-3.5 h-3.5 rotate-45 border border-cyan-300/60 bg-cyan-400/20" />
+                ) : (
+                  <div className="w-[84px] h-[116px] rounded-xl bg-gradient-to-b from-[#0A1128] via-[#101F42] to-[#050814] border border-slate-700 p-2 flex flex-col justify-between text-white shadow-md overflow-hidden">
+                    <div className="text-[8px] font-extrabold tracking-wider text-amber-300 uppercase leading-tight line-clamp-3">
+                      {review.bookTitle}
+                    </div>
+                    <div className="w-7 h-7 mx-auto rounded-full border border-amber-400/40 bg-amber-400/10 flex items-center justify-center">
+                      <div className="w-3.5 h-3.5 rotate-45 border border-cyan-300/60 bg-cyan-400/20" />
+                    </div>
+                    <div className="text-[6px] text-slate-300 font-mono text-center truncate">
+                      {review.isbn}
+                    </div>
                   </div>
-                  <div className="text-[6px] text-slate-300 font-mono text-center truncate">
-                    AT SCALE
-                  </div>
-                </div>
+                )}
 
                 <span className="absolute -bottom-1 -right-1 px-1.5 py-0.5 rounded bg-[#111111] text-white text-[9px] font-bold font-mono shadow-xs border border-white/20">
                   {review.edition}
@@ -1435,12 +864,20 @@ export function EditorialReviewView({ initialReview }: EditorialReviewViewProps)
             </div>
 
             <div className="flex items-center gap-3">
-              <div
-                className={`w-11 h-11 rounded-full flex items-center justify-center font-bold text-xs shrink-0 ${review.author.avatarBg || "bg-slate-200 text-slate-800"
-                  }`}
-              >
-                {review.author.avatarInitials}
-              </div>
+              {review.author.avatarUrl ? (
+                <img
+                  src={review.author.avatarUrl}
+                  alt={review.author.name}
+                  className="w-11 h-11 rounded-full object-cover shrink-0 border border-[#E5E7EB]"
+                />
+              ) : (
+                <div
+                  className={`w-11 h-11 rounded-full flex items-center justify-center font-bold text-xs shrink-0 ${review.author.avatarBg || "bg-slate-200 text-slate-800"
+                    }`}
+                >
+                  {review.author.avatarInitials}
+                </div>
+              )}
 
               <div className="min-w-0 space-y-0.5">
                 <div className="font-bold text-sm text-[#111111]">
@@ -1471,7 +908,11 @@ export function EditorialReviewView({ initialReview }: EditorialReviewViewProps)
             </div>
 
             <Link
-              href="/dashboard/library/users"
+              href={
+                review.author.id
+                  ? `/dashboard/library/authors/${review.author.id}`
+                  : "/dashboard/library/authors"
+              }
               className="w-full flex items-center justify-center gap-1.5 py-2 rounded-xl bg-white border border-[#E5E7EB] hover:bg-[#FAFAFB] text-xs font-semibold text-[#374151] transition-colors"
             >
               <FiUser className="w-3.5 h-3.5" />
@@ -1479,7 +920,13 @@ export function EditorialReviewView({ initialReview }: EditorialReviewViewProps)
             </Link>
           </div>
 
-          {/* Card 3: EDITORIAL FEEDBACK */}
+          {/* Card 3: PREVIOUS REVIEWS (Section 3 - placed BEFORE Editorial Feedback) */}
+          <PreviousReviewsCard
+            reviews={workflow?.reviewCycles ?? []}
+            loading={workflowLoading}
+          />
+
+          {/* Card 4: EDITORIAL FEEDBACK */}
           <form
             onSubmit={handleSubmitChangeRequest}
             className="bg-white border border-[#E5E7EB] rounded-2xl p-5 shadow-xs space-y-4"
@@ -1579,11 +1026,23 @@ export function EditorialReviewView({ initialReview }: EditorialReviewViewProps)
             <div className="space-y-2 pt-2">
               <button
                 type="submit"
-                className="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-[#2520B8] hover:bg-[#1E1996] active:scale-[0.99] text-white text-xs font-bold transition-all shadow-sm cursor-pointer"
+                disabled={
+                  !revisionDirectives.trim() || submittingAction !== null
+                }
+                className="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-[#2520B8] hover:bg-[#1E1996] active:scale-[0.99] text-white text-xs font-bold transition-all shadow-sm cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
               >
-                <FiSend className="w-3.5 h-3.5" />
+                {submittingAction === "changes" ? (
+                  <FiLoader className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <FiSend className="w-3.5 h-3.5" />
+                )}
                 <span>Submit Change Request</span>
               </button>
+              {!revisionDirectives.trim() && (
+                <p className="text-[10px] text-center text-[#9CA3AF]">
+                  Write at least one revision note above to enable Request Changes.
+                </p>
+              )}
 
               <button
                 type="button"
@@ -1596,6 +1055,60 @@ export function EditorialReviewView({ initialReview }: EditorialReviewViewProps)
           </form>
         </div>
       </div>
+
+      {/* Reject Book Reason Modal (Section 6 & 11: Reject requires a reason) */}
+      {rejectModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+          <form
+            onSubmit={handleConfirmReject}
+            className="w-full max-w-md rounded-2xl border border-[#E5E7EB] bg-white p-6 shadow-xl space-y-4"
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="font-syne text-base font-bold text-[#111111]">
+                Reject &quot;{review.bookTitle}&quot;
+              </h3>
+              <button
+                type="button"
+                onClick={() => setRejectModalOpen(false)}
+                className="p-1 text-[#9CA3AF] hover:text-[#111111]"
+              >
+                <FiX className="w-4 h-4" />
+              </button>
+            </div>
+            <p className="text-xs text-[#6B7280]">
+              Please specify the rejection reason. This will be saved in Review
+              History and sent as a notification to the author.
+            </p>
+            <textarea
+              rows={4}
+              required
+              value={rejectReason}
+              onChange={(e) => setRejectReason(e.target.value)}
+              placeholder="Explain why this book submission is rejected..."
+              className="w-full rounded-xl border border-[#D1D5DB] p-3 text-xs outline-none focus:border-red-500"
+            />
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setRejectModalOpen(false)}
+                className="rounded-xl border border-[#E5E7EB] px-4 py-2 text-xs font-semibold text-[#374151] hover:bg-[#FAFAFB] cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={!rejectReason.trim() || submittingAction === "reject"}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-red-600 px-4 py-2 text-xs font-bold text-white hover:bg-red-700 cursor-pointer disabled:opacity-50"
+              >
+                {submittingAction === "reject" && (
+                  <FiLoader className="w-3.5 h-3.5 animate-spin" />
+                )}
+                <span>Confirm Rejection</span>
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 }

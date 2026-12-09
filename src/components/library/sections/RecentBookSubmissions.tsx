@@ -4,7 +4,6 @@ import React from "react";
 import { useRouter } from "next/navigation";
 import { useLibrary } from "@/features/library/context";
 import {
-  SubmissionRecord,
   SubmissionStatus,
 } from "@/features/library/library.types";
 import {
@@ -13,7 +12,6 @@ import {
   FiRefreshCw,
   FiXCircle,
   FiEdit3,
-  FiFileText,
   FiSliders,
   FiEye,
   FiDownload,
@@ -22,49 +20,32 @@ import {
   FiMoreVertical,
 } from "react-icons/fi";
 
-function MiniBookThumb({ theme }: { theme: SubmissionRecord["coverTheme"] }) {
-  if (theme === "draft") {
+function MiniBookThumb({
+  coverImageUrl,
+  title,
+}: {
+  coverImageUrl?: string;
+  title?: string;
+}) {
+  if (coverImageUrl) {
     return (
-      <div className="w-9 h-12 rounded-lg bg-[#FAFAFB] border border-[#E5E7EB] flex items-center justify-center text-[#6B7280] shrink-0">
-        <FiFileText className="w-4 h-4" />
-      </div>
-    );
-  }
-
-  if (theme === "teal") {
-    return (
-      <div className="w-9 h-12 rounded-lg bg-gradient-to-br from-[#063940] to-[#0B5560] border border-[#006A61]/30 p-1 flex flex-col justify-between text-white shrink-0">
-        <div className="bg-white/90 h-2.5 rounded-[2px]" />
-        <div className="h-3 rounded-[2px] bg-[#0ea472]/40 border border-[#A7F3D0]/40" />
-      </div>
-    );
-  }
-
-  if (theme === "amber") {
-    return (
-      <div className="w-9 h-12 rounded-lg bg-gradient-to-br from-[#D96948] to-[#9A3412] border border-[#E8785A]/40 p-1.5 flex flex-col justify-between text-white shrink-0">
-        <div className="w-full h-1 bg-amber-200/70 rounded-full" />
-        <div className="w-4 h-4 mx-auto rounded-full border border-amber-200/60" />
-        <div className="w-full h-1 bg-white/40 rounded-full" />
-      </div>
-    );
-  }
-
-  if (theme === "slate") {
-    return (
-      <div className="w-9 h-12 rounded-lg bg-slate-100 border border-slate-200 p-1.5 flex flex-col justify-between shrink-0">
-        <div className="w-full h-1.5 bg-slate-300 rounded-full" />
-        <div className="w-4 h-4 mx-auto rounded-full bg-emerald-500/20 border border-emerald-500/40" />
-        <div className="w-full h-1 bg-slate-300 rounded-full" />
+      <div className="w-9 h-12 rounded-lg overflow-hidden border border-[#E5E7EB] shrink-0 bg-slate-100 relative">
+        <img
+          src={coverImageUrl}
+          alt={title || "Book"}
+          className="w-full h-full object-cover"
+        />
       </div>
     );
   }
 
   return (
-    <div className="w-9 h-12 rounded-lg bg-[#EAFBF1]/60 border border-[#A7F3D0] p-1.5 flex flex-col justify-between shrink-0">
-      <div className="w-full h-1.5 bg-[#006A61]/30 rounded-full" />
-      <div className="w-5 h-3 mx-auto rounded-xs bg-[#006A61]/20 border border-[#006A61]/40" />
-      <div className="w-full h-1 bg-[#006A61]/30 rounded-full" />
+    <div className="w-9 h-12 rounded-lg bg-gradient-to-br from-[#063940] to-[#0B5560] border border-[#006A61]/30 p-1 flex flex-col justify-between text-white shrink-0">
+      <div className="w-full h-1 bg-white/40 rounded-full" />
+      <span className="text-[7px] font-bold text-center truncate px-0.5">
+        {title ? title.slice(0, 4) : "كتاب"}
+      </span>
+      <div className="w-full h-1 bg-white/40 rounded-full" />
     </div>
   );
 }
@@ -118,11 +99,15 @@ export function RecentBookSubmissions() {
     setSearchQuery,
     activeTab,
     setActiveTab,
-    currentPage,
     setCurrentPage,
     openDrawer,
     showToast,
+    kpiStats,
+    libraryStatus,
   } = useLibrary();
+
+  const totalRecords = kpiStats.totalBooks || filteredSubmissions.length;
+  const displaySubmissions = filteredSubmissions.slice(0, 5);
 
   return (
     <div className="bg-white border border-[#E5E7EB] rounded-2xl overflow-hidden shadow-xs">
@@ -199,7 +184,39 @@ export function RecentBookSubmissions() {
           </thead>
 
           <tbody className="divide-y divide-[#F0F0F2] text-[#374151]">
-            {filteredSubmissions.length === 0 ? (
+            {libraryStatus === "loading" && filteredSubmissions.length === 0 ? (
+              [1, 2, 3, 4, 5].map((idx) => (
+                <tr key={idx} className="animate-pulse">
+                  <td className="py-4 px-5">
+                    <div className="flex items-center gap-3.5">
+                      <div className="w-9 h-12 rounded-lg bg-slate-200 shrink-0" />
+                      <div className="space-y-1.5 flex-1">
+                        <div className="h-4 bg-slate-200 rounded w-48" />
+                        <div className="h-3 bg-slate-200 rounded w-28" />
+                      </div>
+                    </div>
+                  </td>
+                  <td className="py-4 px-4">
+                    <div className="flex items-center gap-2.5">
+                      <div className="w-8 h-8 rounded-full bg-slate-200 shrink-0" />
+                      <div className="space-y-1 flex-1">
+                        <div className="h-3 bg-slate-200 rounded w-24" />
+                        <div className="h-3 bg-slate-200 rounded w-32" />
+                      </div>
+                    </div>
+                  </td>
+                  <td className="py-4 px-4">
+                    <div className="h-3.5 bg-slate-200 rounded w-24" />
+                  </td>
+                  <td className="py-4 px-4">
+                    <div className="h-6 bg-slate-200 rounded-full w-20" />
+                  </td>
+                  <td className="py-4 px-5 text-right">
+                    <div className="h-7 bg-slate-200 rounded-lg w-16 ml-auto" />
+                  </td>
+                </tr>
+              ))
+            ) : filteredSubmissions.length === 0 ? (
               <tr>
                 <td
                   colSpan={5}
@@ -209,7 +226,7 @@ export function RecentBookSubmissions() {
                 </td>
               </tr>
             ) : (
-              filteredSubmissions.map((item) => (
+              displaySubmissions.map((item) => (
                 <tr
                   key={item.id}
                   onClick={() => router.push(`/dashboard/library/reviews/${item.id}`)}
@@ -218,7 +235,10 @@ export function RecentBookSubmissions() {
                   {/* Book Title & Details */}
                   <td className="py-4 px-5">
                     <div className="flex items-center gap-3.5">
-                      <MiniBookThumb theme={item.coverTheme} />
+                      <MiniBookThumb
+                        coverImageUrl={item.coverImageUrl}
+                        title={item.title}
+                      />
                       <div className="min-w-0">
                         <div className="font-bold text-[#111111] text-xs sm:text-sm group-hover:text-[#E8785A] transition-colors truncate">
                           {item.title}
@@ -234,9 +254,17 @@ export function RecentBookSubmissions() {
                   <td className="py-4 px-4">
                     <div className="flex items-center gap-2.5">
                       <div
-                        className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-[11px] shrink-0 ${item.authorAvatarBg}`}
+                        className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-[11px] shrink-0 overflow-hidden ${item.authorAvatarBg}`}
                       >
-                        {item.authorInitials}
+                        {item.authorAvatarUrl ? (
+                          <img
+                            src={item.authorAvatarUrl}
+                            alt={item.authorName}
+                            className="w-full h-full object-cover"
+                          />
+                        ) : (
+                          item.authorInitials
+                        )}
                       </div>
                       <div className="min-w-0">
                         <div className="font-bold text-[#111111] text-xs truncate">
@@ -382,66 +410,28 @@ export function RecentBookSubmissions() {
         </table>
       </div>
 
-      {/* Pagination Footer */}
+      {/* Overview Recent Submissions Footer */}
       <div className="px-5 py-3.5 border-t border-[#F0F0F2] bg-[#FAFAFB] flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-[#6B7280]">
         <div>
-          Showing{" "}
+          Showing latest{" "}
           <span className="font-bold text-[#111111]">
-            {filteredSubmissions.length === 0
-              ? "0"
-              : `1-${filteredSubmissions.length}`}
+            {displaySubmissions.length}
           </span>{" "}
-          of <span className="font-bold text-[#111111]">14,620</span> records •
-          25 items per page
+          of{" "}
+          <span className="font-bold text-[#111111]">
+            {totalRecords.toLocaleString()}
+          </span>{" "}
+          books in catalog
         </div>
 
-        <div className="flex items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-            disabled={currentPage === 1}
-            className="px-3 py-1.5 rounded-lg bg-white border border-[#E5E7EB] hover:bg-slate-50 text-[#374151] font-semibold disabled:opacity-50 transition-colors cursor-pointer"
-          >
-            &lt; Previous
-          </button>
-
-          {[1, 2, 3].map((page) => (
-            <button
-              key={page}
-              type="button"
-              onClick={() => setCurrentPage(page)}
-              className={`w-8 h-8 rounded-lg font-bold transition-colors cursor-pointer ${
-                currentPage === page
-                  ? "bg-[#111111] text-white"
-                  : "bg-white border border-[#E5E7EB] text-[#374151] hover:bg-slate-50"
-              }`}
-            >
-              {page}
-            </button>
-          ))}
-
-          <span className="px-1 text-[#9CA3AF]">...</span>
-
-          <button
-            type="button"
-            onClick={() => setCurrentPage(585)}
-            className={`px-2.5 h-8 rounded-lg font-bold transition-colors cursor-pointer ${
-              currentPage === 585
-                ? "bg-[#111111] text-white"
-                : "bg-white border border-[#E5E7EB] text-[#374151] hover:bg-slate-50"
-            }`}
-          >
-            585
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setCurrentPage((p) => Math.min(585, p + 1))}
-            className="px-3 py-1.5 rounded-lg bg-white border border-[#E5E7EB] hover:bg-slate-50 text-[#374151] font-semibold transition-colors cursor-pointer"
-          >
-            Next &gt;
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={() => router.push("/dashboard/library/books")}
+          className="inline-flex items-center gap-1.5 text-xs font-bold text-[#006A61] hover:text-[#E8785A] transition-colors cursor-pointer self-start sm:self-auto"
+        >
+          <span>View All Books Catalog</span>
+          <span aria-hidden="true">&rarr;</span>
+        </button>
       </div>
     </div>
   );

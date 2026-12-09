@@ -105,6 +105,14 @@ export async function POST(request: NextRequest) {
 
         const pendingRegistration =
             data.auth_pending_registrations[0];
+        console.log("PASSWORD DEBUG:", {
+            email: pendingRegistration?.email,
+            id: pendingRegistration?.id,
+            passwordExists: Boolean(
+                pendingRegistration?.password_hash
+            ),
+            expiresAt: pendingRegistration?.expires_at,
+        });
 
         if (!pendingRegistration) {
             return NextResponse.json(
