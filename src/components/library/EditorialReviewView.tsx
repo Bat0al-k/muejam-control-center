@@ -120,6 +120,7 @@ export function EditorialReviewView({ initialReview }: EditorialReviewViewProps)
           ...prev,
           version: `v${details.currentVersion}`,
           status: mappedStatus,
+          description: details.book.description ?? prev.description,
           chapters: liveChapters,
           chapterCount: liveChapters.length || prev.chapterCount,
         };
@@ -695,34 +696,57 @@ export function EditorialReviewView({ initialReview }: EditorialReviewViewProps)
                 lineHeight: 1.85,
               }}
             >
-              {/* Chapter Header */}
-              <div className="text-center space-y-3 mb-10 pt-4">
-                <h2 className="text-lg sm:text-2xl font-bold font-serif tracking-[0.2em] text-[#111111] uppercase">
-                  {activeChapter.title}
-                </h2>
-                <div className="w-16 h-0.5 bg-[#111111]/30 mx-auto" />
-                {activeChapter.subtitle && (
-                  <p className="text-xs text-[#6B7280] italic font-serif">
-                    {activeChapter.subtitle}
-                  </p>
-                )}
-              </div>
+              {activeChapter ? (
+                <>
+                  {/* Chapter Header */}
+                  <div className="text-center space-y-3 mb-10 pt-4">
+                    <h2
+                      dir="auto"
+                      className="text-lg sm:text-2xl font-bold font-serif tracking-wide text-[#111111]"
+                    >
+                      {activeChapter.title}
+                    </h2>
+                    <div className="w-16 h-0.5 bg-[#111111]/30 mx-auto" />
+                    {activeChapter.subtitle && (
+                      <p dir="auto" className="text-xs text-[#6B7280] italic font-serif">
+                        {activeChapter.subtitle}
+                      </p>
+                    )}
+                  </div>
 
-              {/* Prose Paragraphs matching exact text from screenshot */}
-              <div className="space-y-6 font-serif text-justify font-normal selection:bg-cyan-100">
-                {activeChapter.paragraphs.map((p, pIdx) => (
-                  <p
-                    key={pIdx}
-                    className={
-                      pIdx === 0
-                        ? "first-letter:text-4xl first-letter:font-bold first-letter:float-left first-letter:mr-2.5 first-letter:text-[#111111] first-letter:leading-none"
-                        : ""
-                    }
-                  >
-                    {p}
+                  {/* Story Paragraphs */}
+                  <div className="space-y-6 font-serif text-justify font-normal selection:bg-cyan-100">
+                    {activeChapter.paragraphs.map((p, pIdx) => {
+                      const isRtl = /[\u0600-\u06FF]/.test(p);
+                      return (
+                        <p
+                          key={pIdx}
+                          dir="auto"
+                          className={
+                            pIdx === 0 && !isRtl
+                              ? "first-letter:text-4xl first-letter:font-bold first-letter:float-left first-letter:mr-2.5 first-letter:text-[#111111] first-letter:leading-none"
+                              : ""
+                          }
+                        >
+                          {p}
+                        </p>
+                      );
+                    })}
+                  </div>
+                </>
+              ) : (
+                <div className="py-24 text-center space-y-3">
+                  <div className="w-12 h-12 mx-auto rounded-full bg-[#F3F4F6] text-[#9CA3AF] flex items-center justify-center">
+                    <FiBookOpen className="w-6 h-6" />
+                  </div>
+                  <h3 className="text-base font-bold font-syne text-[#111111]">
+                    No Story Content Uploaded
+                  </h3>
+                  <p className="text-xs text-[#6B7280] max-w-sm mx-auto leading-relaxed">
+                    No manuscript file or chapters have been attached to this book yet. Upload a PDF, DOCX, EPUB, or TXT file to read the story here.
                   </p>
-                ))}
-              </div>
+                </div>
+              )}
             </div>
           </div>
 
@@ -749,7 +773,9 @@ export function EditorialReviewView({ initialReview }: EditorialReviewViewProps)
             </button>
 
             <span className="text-xs text-[#6B7280] font-semibold text-center whitespace-nowrap">
-              Chapter {currentChapterIdx + 1} of {review.chapters.length}
+              {review.chapters.length > 0
+                ? `Chapter ${currentChapterIdx + 1} of ${review.chapters.length}`
+                : "No chapters"}
             </span>
 
             <button
@@ -760,7 +786,10 @@ export function EditorialReviewView({ initialReview }: EditorialReviewViewProps)
                   setCurrentPage((p) => Math.min(totalPages, p + 28));
                 }
               }}
-              disabled={currentChapterIdx === review.chapters.length - 1}
+              disabled={
+                review.chapters.length === 0 ||
+                currentChapterIdx >= review.chapters.length - 1
+              }
               className="px-4 py-2.5 rounded-xl bg-white border border-[#E5E7EB] hover:bg-[#FAFAFB] text-[#374151] text-xs font-semibold disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
             >
               Next &gt;
@@ -810,13 +839,23 @@ export function EditorialReviewView({ initialReview }: EditorialReviewViewProps)
                 <h3 className="text-sm sm:text-base font-bold font-syne text-[#111111] leading-snug">
                   {review.bookTitle}
                 </h3>
-                <p className="text-xs text-[#6B7280] leading-tight">
-                  {review.bookSubtitle}
-                </p>
                 <p className="text-[11px] font-mono text-[#9CA3AF] pt-1">
                   ISBN: {review.isbn}
                 </p>
               </div>
+            </div>
+
+            {/* Book Description */}
+            <div className="pt-3 border-t border-[#F0F0F2] space-y-1">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-[#9CA3AF] block">
+                Book Description
+              </span>
+              <p
+                dir="auto"
+                className="text-xs text-[#4B5563] leading-relaxed whitespace-pre-line"
+              >
+                {review.description || "No description provided for this book."}
+              </p>
             </div>
 
             {/* 2x2 Metrics Grid */}

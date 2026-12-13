@@ -1,7 +1,7 @@
 
 import { NextResponse } from "next/server";
 
-import { requirePermission } from "@/lib/server-auth";
+import { requireApiAuth } from "@/lib/server-auth";
 import { PERMISSIONS } from "@/features/auth/permissions";
 import { getStudioUserActivityDetails } from "@/features/studio/studio.service";
 
@@ -14,7 +14,11 @@ export async function GET(
     { params }: RouteContext,
 ) {
     try {
-        await requirePermission(PERMISSIONS.STUDIO_VIEW);
+        const { denied } = await requireApiAuth({
+            anyPermissions: [PERMISSIONS.STUDIO_VIEW, PERMISSIONS.STUDIO_LOGS_VIEW],
+            forbiddenMessage: "Access forbidden: Studio user details are restricted to Developers.",
+        });
+        if (denied) return denied;
 
         const { userId } = await params;
 

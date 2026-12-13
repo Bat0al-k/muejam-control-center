@@ -5,17 +5,23 @@ import { useStudioOptional } from "@/features/studio/context";
 import { useLibraryOptional } from "@/features/library/context";
 import { usePathname, useRouter } from "next/navigation";
 import { FiSearch, FiX, FiCpu, FiUser, FiActivity, FiArrowRight, FiBookOpen } from "react-icons/fi";
+import type { UserRole } from "@/features/auth/roles";
 
 interface SearchPaletteProps {
   isOpen: boolean;
   onClose: () => void;
+  userRole?: UserRole;
 }
 
-export function SearchPalette({ isOpen, onClose }: SearchPaletteProps) {
+export function SearchPalette({ isOpen, onClose, userRole }: SearchPaletteProps) {
   const studio = useStudioOptional();
   const library = useLibraryOptional();
   const pathname = usePathname();
-  const isLibrary = pathname?.startsWith("/dashboard/library") || Boolean(library && !studio);
+  const isLibrary =
+    userRole === "sub_admin" ||
+    userRole === "author" ||
+    pathname?.startsWith("/dashboard/library") ||
+    Boolean(library && !studio);
   const router = useRouter();
   const [query, setQuery] = useState("");
 
@@ -48,7 +54,8 @@ export function SearchPalette({ isOpen, onClose }: SearchPaletteProps) {
             { label: "Library Overview & Review Queue", action: () => router.push("/dashboard/library"), icon: FiBookOpen },
             { label: "Library Users & Authors", action: () => router.push("/dashboard/library/users"), icon: FiUser },
             { label: "Books Catalog", action: () => router.push("/dashboard/library/books"), icon: FiBookOpen },
-            { label: "Library Sync & Telemetry", action: () => library?.openDrawer({ type: "environment" }), icon: FiActivity },
+            { label: "Book Reviews Queue", action: () => router.push("/dashboard/library/reviews"), icon: FiBookOpen },
+            { label: "Messages & Notifications", action: () => router.push("/dashboard/library/messages"), icon: FiActivity },
           ],
         },
       ]

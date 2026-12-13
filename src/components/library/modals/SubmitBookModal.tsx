@@ -66,7 +66,9 @@ export function SubmitBookModal() {
 
   // Step 2: File Upload & Specs
   const [manuscriptFile, setManuscriptFile] = useState<string | null>(null);
+  const [manuscriptFileObj, setManuscriptFileObj] = useState<File | null>(null);
   const [manuscriptSize, setManuscriptSize] = useState("");
+  const [isDraggingManuscript, setIsDraggingManuscript] = useState(false);
   const [isbn, setIsbn] = useState("");
   const [pages, setPages] = useState("");
   const [chapterNum, setChapterNum] = useState("");
@@ -182,7 +184,9 @@ export function SubmitBookModal() {
     setCoverImage(null);
     setCoverFileName(null);
     setManuscriptFile(null);
+    setManuscriptFileObj(null);
     setManuscriptSize("");
+    setIsDraggingManuscript(false);
     setIsbn("");
     setPages("");
     setChapterNum("");
@@ -254,12 +258,30 @@ export function SubmitBookModal() {
   };
 
   // Manuscript handlers
+  const attachManuscriptFile = (file: File) => {
+    setManuscriptFile(file.name);
+    setManuscriptFileObj(file);
+    const sizeLabel =
+      file.size >= 1024 * 1024
+        ? `${(file.size / (1024 * 1024)).toFixed(1)} MB`
+        : `${Math.max(1, Math.round(file.size / 1024))} KB`;
+    setManuscriptSize(sizeLabel);
+    showToast("info", `Attached manuscript: ${file.name}`);
+  };
+
   const handleManuscriptSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
-      setManuscriptFile(file.name);
-      setManuscriptSize(`${(file.size / (1024 * 1024)).toFixed(1)} MB`);
-      showToast("info", `Attached manuscript: ${file.name}`);
+      attachManuscriptFile(file);
+    }
+  };
+
+  const handleManuscriptDrop = (e: React.DragEvent) => {
+    e.preventDefault();
+    setIsDraggingManuscript(false);
+    const file = e.dataTransfer.files?.[0];
+    if (file) {
+      attachManuscriptFile(file);
     }
   };
 
@@ -297,6 +319,7 @@ export function SubmitBookModal() {
       tags,
       coverImage: coverImage || undefined,
       manuscriptFile: manuscriptFile || undefined,
+      manuscriptFileObj,
     });
     setIsSubmitting(false);
 
@@ -699,13 +722,23 @@ export function SubmitBookModal() {
               type="file"
               ref={manuscriptInputRef}
               onChange={handleManuscriptSelect}
-              accept=".pdf,.epub,.docx"
+              accept=".pdf,.epub,.docx,.txt,.md"
               className="hidden"
             />
 
             <div
+              onDragOver={(e) => {
+                e.preventDefault();
+                setIsDraggingManuscript(true);
+              }}
+              onDragLeave={() => setIsDraggingManuscript(false)}
+              onDrop={handleManuscriptDrop}
               onClick={() => manuscriptInputRef.current?.click()}
-              className="border-2 border-dashed border-[#CBD5E1] hover:border-[#E8785A] bg-[#FAF8F5]/60 hover:bg-[#FAF8F5] rounded-2xl p-8 flex flex-col items-center justify-center text-center cursor-pointer transition-all"
+              className={`border-2 border-dashed rounded-2xl p-8 flex flex-col items-center justify-center text-center cursor-pointer transition-all ${
+                isDraggingManuscript
+                  ? "border-[#E8785A] bg-[#FFF5F2]"
+                  : "border-[#CBD5E1] hover:border-[#E8785A] bg-[#FAF8F5]/60 hover:bg-[#FAF8F5]"
+              }`}
             >
               <div className="w-12 h-12 rounded-full bg-[#FFF3EE] text-[#E8785A] flex items-center justify-center mb-3">
                 <FiFileText className="w-6 h-6" />
@@ -717,7 +750,7 @@ export function SubmitBookModal() {
                 or drag &amp; drop
               </p>
               <p className="text-[11px] text-[#9CA3AF] mt-1">
-                Supported: PDF, EPUB, DOCX (Max 100MB)
+                Supported: PDF, DOCX, EPUB, TXT, MD (Max 100MB)
               </p>
 
               {manuscriptFile && (
@@ -727,6 +760,22 @@ export function SubmitBookModal() {
                   {manuscriptSize && (
                     <span className="text-[#6B7280]">({manuscriptSize})</span>
                   )}
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setManuscriptFile(null);
+                      setManuscriptFileObj(null);
+                      setManuscriptSize("");
+                      if (manuscriptInputRef.current) {
+                        manuscriptInputRef.current.value = "";
+                      }
+                    }}
+                    className="ml-1 text-[#9CA3AF] hover:text-red-600 transition-colors cursor-pointer"
+                    aria-label="Remove manuscript file"
+                  >
+                    <FiX className="w-3.5 h-3.5" />
+                  </button>
                 </div>
               )}
             </div>
@@ -911,6 +960,12 @@ export function SubmitBookModal() {
                 {
                   title: "Metadata & Catalog Indexing",
                   desc: `Title "${title}" in category "${selectedCategoryName}".`,
+                },
+                {
+                  title: "Manuscript Content Extraction",
+                  desc: manuscriptFile
+                    ? `Story content will be extracted from "${manuscriptFile}" (${manuscriptSize}) and saved as chapters.`
+                    : "No manuscript file attached. You can upload or edit chapters later.",
                 },
                 {
                   title: "Editorial Pipeline Placement",

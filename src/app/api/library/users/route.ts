@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getCurrentAuth } from "@/lib/server-auth";
+import { getCurrentAuth, getCurrentAuthToken } from "@/lib/server-auth";
 import { USER_ROLES } from "@/features/auth/roles";
 import { PERMISSIONS, ROLE_PERMISSIONS } from "@/features/auth/permissions";
 import { getLibraryUsers } from "@/features/library/library.service";
@@ -20,17 +20,18 @@ export async function GET() {
         }
 
         const permissions = ROLE_PERMISSIONS[auth.role] ?? [];
-        if (
-            !permissions.includes(PERMISSIONS.LIBRARY_VIEW) &&
-            !permissions.includes(PERMISSIONS.USERS_VIEW)
-        ) {
+        if (!permissions.includes(PERMISSIONS.USERS_VIEW)) {
             return NextResponse.json(
                 { message: "Access forbidden" },
                 { status: 403 },
             );
         }
 
-        const data = await getLibraryUsers();
+        const userToken = await getCurrentAuthToken();
+        const data = await getLibraryUsers({
+            role: auth.role,
+            userToken,
+        });
 
         return NextResponse.json({
             ...data,
@@ -122,6 +123,46 @@ export async function PATCH(request: NextRequest) {
             { status: 500 },
         );
     }
+}
+
+export async function POST() {
+    const auth = await getCurrentAuth();
+    if (!auth) {
+        return NextResponse.json(
+            { message: "Authentication required" },
+            { status: 401 },
+        );
+    }
+    if (auth.role !== USER_ROLES.DEVELOPER) {
+        return NextResponse.json(
+            { message: "Permission denied. Only developers can create admin or user accounts." },
+            { status: 403 },
+        );
+    }
+    return NextResponse.json(
+        { message: "User provisioning endpoint is not enabled." },
+        { status: 405 },
+    );
+}
+
+export async function PUT() {
+    const auth = await getCurrentAuth();
+    if (!auth) {
+        return NextResponse.json(
+            { message: "Authentication required" },
+            { status: 401 },
+        );
+    }
+    if (auth.role !== USER_ROLES.DEVELOPER) {
+        return NextResponse.json(
+            { message: "Permission denied. Only developers can modify user roles or accounts." },
+            { status: 403 },
+        );
+    }
+    return NextResponse.json(
+        { message: "Use PATCH to update a user." },
+        { status: 405 },
+    );
 }
 
 export async function DELETE(request: NextRequest) {

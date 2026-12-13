@@ -4,6 +4,7 @@ export const PERMISSIONS = {
     // Users
     USERS_VIEW: "users:view",
     USERS_MANAGE: "users:manage",
+    AUTHORS_PROFILE_EDIT: "authors:profile-edit",
 
     // Books
     BOOKS_VIEW_ALL: "books:view-all",
@@ -47,6 +48,7 @@ export const ROLE_PERMISSIONS: Record<
         PERMISSIONS.BOOKS_REJECT,
         PERMISSIONS.BOOKS_REQUEST_EDITS,
         PERMISSIONS.USERS_VIEW,
+        PERMISSIONS.AUTHORS_PROFILE_EDIT,
     ],
 
     [USER_ROLES.AUTHOR]: [

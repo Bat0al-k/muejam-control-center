@@ -49,12 +49,9 @@ export async function GET(request: NextRequest) {
         }
 
         const permissions = ROLE_PERMISSIONS[auth.role] ?? [];
-        if (
-            !permissions.includes(PERMISSIONS.LIBRARY_VIEW) &&
-            !permissions.includes(PERMISSIONS.BOOKS_VIEW_ALL)
-        ) {
+        if (!permissions.includes(PERMISSIONS.BOOKS_VIEW_ALL)) {
             return NextResponse.json(
-                { message: "Access forbidden" },
+                { message: "Access forbidden: Library overview is restricted to admins." },
                 { status: 403 },
             );
         }
@@ -92,11 +89,10 @@ export async function PATCH(request: Request) {
         if (
             !permissions.includes(PERMISSIONS.BOOKS_APPROVE) &&
             !permissions.includes(PERMISSIONS.BOOKS_REJECT) &&
-            !permissions.includes(PERMISSIONS.BOOKS_REVIEW) &&
-            !permissions.includes(PERMISSIONS.LIBRARY_VIEW)
+            !permissions.includes(PERMISSIONS.BOOKS_REVIEW)
         ) {
             return NextResponse.json(
-                { message: "Access forbidden" },
+                { message: "Access forbidden: only library reviewers can change book status." },
                 { status: 403 },
             );
         }
@@ -104,9 +100,17 @@ export async function PATCH(request: Request) {
         const body = await request.json();
         const { id, status } = body;
 
-        if (!id || !status) {
+        const ALLOWED_STATUSES = [
+            "approved",
+            "pending_review",
+            "rejected",
+            "edit_requested",
+            "draft",
+        ];
+
+        if (!id || !status || !ALLOWED_STATUSES.includes(String(status))) {
             return NextResponse.json(
-                { message: "Missing book id or status" },
+                { message: "Missing book id or invalid status" },
                 { status: 400 },
             );
         }

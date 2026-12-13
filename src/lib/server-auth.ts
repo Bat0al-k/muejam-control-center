@@ -102,6 +102,7 @@
 import "server-only";
 
 import { cookies } from "next/headers";
+import { NextResponse } from "next/server";
 import { redirect } from "next/navigation";
 import jwt from "jsonwebtoken";
 import {
@@ -279,4 +280,89 @@ export async function requireRole(
     }
 
     return auth;
+}
+
+/**
+ * Returns the raw signed Hasura JWT cookie for the current request, if present.
+ */
+export async function getCurrentAuthToken(): Promise<string | null> {
+    const cookieStore = await cookies();
+    return cookieStore.get(TOKEN_COOKIE_NAME)?.value ?? null;
+}
+
+/**
+ * Authorization helper for Next.js API Route Handlers.
+ * Returns `{ auth }` when allowed, or `{ denied: NextResponse }` with HTTP 401 / 403.
+ */
+export async function requireApiAuth(options?: {
+    anyPermissions?: readonly Permission[];
+    allPermissions?: readonly Permission[];
+    roles?: readonly UserRole[];
+    forbiddenMessage?: string;
+}): Promise<
+    | { auth: CurrentAuth; denied: null }
+    | { auth: null; denied: NextResponse }
+> {
+    const auth = await getCurrentAuth();
+    if (!auth) {
+        return {
+            auth: null,
+            denied: NextResponse.json(
+                { message: "Authentication required" },
+                { status: 401 }
+            ),
+        };
+    }
+
+    if (options?.roles && !options.roles.includes(auth.role)) {
+        return {
+            auth: null,
+            denied: NextResponse.json(
+                {
+                    message:
+                        options.forbiddenMessage ||
+                        "Access forbidden for your role.",
+                },
+                { status: 403 }
+            ),
+        };
+    }
+
+    if (
+        options?.anyPermissions &&
+        options.anyPermissions.length > 0 &&
+        !options.anyPermissions.some((perm) => hasPermission(auth.role, perm))
+    ) {
+        return {
+            auth: null,
+            denied: NextResponse.json(
+                {
+                    message:
+                        options.forbiddenMessage ||
+                        "Access forbidden: missing required permission.",
+                },
+                { status: 403 }
+            ),
+        };
+    }
+
+    if (
+        options?.allPermissions &&
+        options.allPermissions.length > 0 &&
+        !options.allPermissions.every((perm) => hasPermission(auth.role, perm))
+    ) {
+        return {
+            auth: null,
+            denied: NextResponse.json(
+                {
+                    message:
+                        options.forbiddenMessage ||
+                        "Access forbidden: missing required permissions.",
+                },
+                { status: 403 }
+            ),
+        };
+    }
+
+    return { auth, denied: null };
 }

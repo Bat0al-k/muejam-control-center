@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import React, { useEffect, useState, useCallback } from "react";
 import Link from "next/link";
@@ -140,12 +140,16 @@ export default function LibraryNotificationsPage() {
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <div className="mb-1 flex items-center gap-1.5 text-xs text-[#6B7280]">
-            <Link
-              href="/dashboard/library"
-              className="hover:text-[#111111] transition-colors"
-            >
-              Library
-            </Link>
+            {data?.isAdmin ? (
+              <Link
+                href="/dashboard/library"
+                className="hover:text-[#111111] transition-colors"
+              >
+                Library
+              </Link>
+            ) : (
+              <span>Author Portal</span>
+            )}
             <span>&gt;</span>
             <span className="font-semibold text-[#111111]">Notifications</span>
           </div>

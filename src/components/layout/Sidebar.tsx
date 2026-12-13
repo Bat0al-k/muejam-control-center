@@ -7,10 +7,12 @@ import { usePathname } from "next/navigation";
 import { useStudioOptional } from "@/features/studio/context";
 import { useLibraryOptional } from "@/features/library/context";
 import { logout } from "@/features/auth/auth.utils";
+import type { UserRole } from "@/features/auth/roles";
 import {
   FiActivity,
   FiLayout,
   FiUsers,
+  FiUser,
   FiCreditCard,
   FiFileText,
   FiCompass,
@@ -32,9 +34,20 @@ import {
 interface SidebarProps {
   isOpen?: boolean;
   onClose?: () => void;
+  userRole?: UserRole;
+  authorId?: string | null;
+  userName?: string | null;
+  userEmail?: string | null;
 }
 
-export function Sidebar({ isOpen, onClose }: SidebarProps) {
+export function Sidebar({
+  isOpen,
+  onClose,
+  userRole,
+  authorId,
+  userName,
+  userEmail,
+}: SidebarProps) {
   const pathname = usePathname();
   const studio = useStudioOptional();
   const library = useLibraryOptional();
@@ -75,6 +88,26 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
   }, [pathname]);
 
   const isLibrary = pathname?.startsWith("/dashboard/library");
+  const isDeveloper = userRole === "admin";
+  const isSubAdmin = userRole === "sub_admin";
+  const isAuthor = userRole === "author";
+
+  const authorNavItems = [
+    ...(authorId
+      ? [
+        {
+          label: "My Page",
+          href: `/dashboard/library/authors/${authorId}`,
+          icon: FiUser,
+        },
+      ]
+      : []),
+    {
+      label: "Messages",
+      href: "/dashboard/library/messages",
+      icon: FiMail,
+    },
+  ];
 
   const studioNavItems = [
     { label: "Studio Overview", href: "/dashboard/studio", icon: FiLayers },
@@ -128,7 +161,23 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
 
         {/* Studio Mode / Workspace Box */}
         <div className="p-3">
-          {!isLibrary ?
+          {isAuthor ? (
+            <div className="w-full text-left p-3 rounded-xl border border-[#E5E7EB] bg-[#FAF8F5]">
+              <div className="flex items-center justify-between text-xs mb-1.5">
+                <div className="flex items-center gap-1.5 font-bold text-[#111111]">
+                  <span className="w-2 h-2 rounded-full bg-[#006A61]" />
+                  <span>Author Portal</span>
+                </div>
+                <span className="text-[11px] font-mono text-[#6B7280] bg-[#ffffff] px-1.5 py-0.5 rounded">
+                  Library
+                </span>
+              </div>
+              <div className="flex items-center justify-between text-[11px] text-[#6B7280]">
+                <span className="truncate">{userName || "Author Account"}</span>
+                <span className="text-[#006A61] font-semibold">Active</span>
+              </div>
+            </div>
+          ) : !isLibrary ?
             <button
               onClick={openEnvironmentDrawer}
               className="w-full text-left p-3 rounded-xl border border-[#E5E7EB] bg-[#FAF8F5] hover:border-[#D1D5DB] transition-all cursor-pointer group"
@@ -171,7 +220,34 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
 
         {/* Navigation Sections */}
         <div className="px-3 space-y-6">
-          {!isLibrary ? (
+          {isAuthor ? (
+            <div className="space-y-1">
+              <div className="px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-[#9CA3AF]">
+                AUTHOR WORKSPACE
+              </div>
+              {authorNavItems.map((item) => {
+                const Icon = item.icon;
+                const isActive = pathname?.startsWith(item.href);
+
+                return (
+                  <Link
+                    key={item.label}
+                    href={item.href}
+                    className={`flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-semibold transition-all ${isActive
+                      ? "bg-[#FFF3EE] text-[#E8785A] border border-[#FCD9CE]"
+                      : "text-[#4B5563] hover:text-[#111111] hover:bg-[#F9FAFB]"
+                      }`}
+                  >
+                    <Icon
+                      className={`w-4 h-4 ${isActive ? "text-[#E8785A]" : "text-[#6B7280]"
+                        }`}
+                    />
+                    <span>{item.label}</span>
+                  </Link>
+                );
+              })}
+            </div>
+          ) : !isLibrary ? (
             /* AI STUDIO VERTICAL */
             <div className="space-y-1">
               <div className="px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-[#9CA3AF]">
@@ -236,98 +312,135 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
           )}
 
 
-          {/* PLATFORM CORE */}
-          <div className="space-y-1">
-            <div className="px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-[#9CA3AF]">
-              PLATFORM CORE
-            </div>
-            {platformNavItems.map((item) => {
-              const Icon = item.icon;
-              const isActive = item.href !== "#" && pathname === item.href;
+          {/* PLATFORM CORE (Developer ONLY — hidden for Sub Admin & Author) */}
+          {isDeveloper && (
+            <div className="space-y-1">
+              <div className="px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-[#9CA3AF]">
+                PLATFORM CORE
+              </div>
+              {platformNavItems.map((item) => {
+                const Icon = item.icon;
+                const isActive = item.href !== "#" && pathname === item.href;
 
-              if (item.action) {
+                if (item.action) {
+                  return (
+                    <button
+                      key={item.label}
+                      onClick={item.action}
+                      className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-semibold text-[#4B5563] hover:text-[#111111] hover:bg-[#F9FAFB] transition-all text-left"
+                    >
+                      <Icon className="w-4 h-4 text-[#6B7280]" />
+                      <span>{item.label}</span>
+                    </button>
+                  );
+                }
+
                 return (
-                  <button
+                  <Link
                     key={item.label}
-                    onClick={item.action}
-                    className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-semibold text-[#4B5563] hover:text-[#111111] hover:bg-[#F9FAFB] transition-all text-left"
-                  >
-                    <Icon className="w-4 h-4 text-[#6B7280]" />
-                    <span>{item.label}</span>
-                  </button>
-                );
-              }
-
-              return (
-                <Link
-                  key={item.label}
-                  href={item.href}
-                  className={`flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-semibold transition-all ${isActive
-                    ? "bg-[#FFF3EE] text-[#E8785A] border border-[#FCD9CE]"
-                    : "text-[#4B5563] hover:text-[#111111] hover:bg-[#F9FAFB]"
-                    }`}
-                >
-                  <Icon
-                    className={`w-4 h-4 ${isActive ? "text-[#E8785A]" : "text-[#6B7280]"
+                    href={item.href}
+                    className={`flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-semibold transition-all ${isActive
+                      ? "bg-[#FFF3EE] text-[#E8785A] border border-[#FCD9CE]"
+                      : "text-[#4B5563] hover:text-[#111111] hover:bg-[#F9FAFB]"
                       }`}
-                  />
-                  <span>{item.label}</span>
-                </Link>
-              );
-            })}
-          </div>
+                  >
+                    <Icon
+                      className={`w-4 h-4 ${isActive ? "text-[#E8785A]" : "text-[#6B7280]"
+                        }`}
+                    />
+                    <span>{item.label}</span>
+                  </Link>
+                );
+              })}
+            </div>
+          )}
         </div>
       </div>
 
-      {/* Bottom: Role Developer Box */}
+      {/* Bottom: Role Box */}
       <div className="p-3 border-t border-[#F0F0F2] relative" ref={devPopoverRef}>
         <button
           onClick={() => setDevPopoverOpen(!devPopoverOpen)}
           className="w-full p-2.5 rounded-xl border border-[#E5E7EB] bg-[#FAFAFB] hover:border-[#D1D5DB] transition-all text-left flex items-center justify-between group cursor-pointer"
         >
-          <div className="flex items-center gap-2">
-            <div className="w-7 h-7 rounded-lg bg-stone-200 text-stone-800 flex items-center justify-center font-mono text-xs">
-              <FiCode className="w-3.5 h-3.5" />
+          <div className="flex items-center gap-2 min-w-0">
+            <div className="w-7 h-7 rounded-lg bg-stone-200 text-stone-800 flex items-center justify-center font-mono text-xs shrink-0">
+              {isAuthor ? (
+                <FiUser className="w-3.5 h-3.5" />
+              ) : isSubAdmin ? (
+                <FiShield className="w-3.5 h-3.5" />
+              ) : (
+                <FiCode className="w-3.5 h-3.5" />
+              )}
             </div>
-            <div className="text-[11px] leading-tight">
-              <span className="font-bold text-[#111111] block">Role: Developer</span>
-              <span className="text-[#6B7280]">Environment: Active</span>
+            <div className="text-[11px] leading-tight min-w-0">
+              <span className="font-bold text-[#111111] block truncate">
+                {isAuthor
+                  ? "Role: Author"
+                  : isSubAdmin
+                    ? "Role: Sub Admin"
+                    : "Role: Developer"}
+              </span>
+              <span className="text-[#6B7280] block truncate">
+                {userEmail || (isAuthor ? "Author Portal" : isSubAdmin ? "Library Management" : "Environment: Active")}
+              </span>
             </div>
           </div>
-          <FiRepeat className="w-3.5 h-3.5 text-[#9CA3AF] group-hover:text-[#111111] transition-colors" />
+          <FiRepeat className="w-3.5 h-3.5 text-[#9CA3AF] group-hover:text-[#111111] transition-colors shrink-0" />
         </button>
 
-        {/* Developer / Account Popover */}
+        {/* Account Popover */}
         {devPopoverOpen && (
           <div className="absolute bottom-16 left-3 right-3 bg-white border border-[#E5E7EB] rounded-2xl shadow-xl z-50 p-4 text-xs space-y-3 animate-fade-in divide-y divide-[#F0F0F2]">
             <div className="space-y-1">
               <span className="text-[10px] font-bold uppercase tracking-wider text-[#9CA3AF]">
-                Console Session
+                {isAuthor
+                  ? "Author Session"
+                  : isSubAdmin
+                    ? "Sub Admin Session"
+                    : "Console Session"}
               </span>
-              <div className="font-bold text-[#111111] text-sm font-syne">
-                Evelyn Rostova
+              <div className="font-bold text-[#111111] text-sm font-syne truncate">
+                {userName ||
+                  (isAuthor
+                    ? "Author"
+                    : isSubAdmin
+                      ? "Library Sub Admin"
+                      : "Developer")}
               </div>
-              <div className="text-[11px] text-[#6B7280]">
-                Workspace: Muejam Primary Core
+              <div className="text-[11px] text-[#6B7280] truncate">
+                {userEmail ||
+                  (isAuthor
+                    ? "Muejam Library Author"
+                    : isSubAdmin
+                      ? "Workspace: Muejam Library"
+                      : "Workspace: Muejam Primary Core")}
               </div>
             </div>
 
-            <div className="pt-2.5 space-y-1.5 text-[11px]">
-              <div className="flex justify-between">
-                <span className="text-[#6B7280]">Role:</span>
-                <span className="font-semibold text-emerald-700 flex items-center gap-1">
-                  <FiCheck className="w-3 h-3" /> Developer / Superuser
-                </span>
+            {!isAuthor && (
+              <div className="pt-2.5 space-y-1.5 text-[11px]">
+                <div className="flex justify-between">
+                  <span className="text-[#6B7280]">Role:</span>
+                  <span className="font-semibold text-emerald-700 flex items-center gap-1">
+                    <FiCheck className="w-3 h-3" />{" "}
+                    {isSubAdmin ? "Sub Admin (Library)" : "Developer / Superuser"}
+                  </span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-[#6B7280]">Scope:</span>
+                  <span className="font-semibold text-[#111111]">
+                    {isSubAdmin ? "Library Only" : "Full Platform"}
+                  </span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-[#6B7280]">Hasura Role:</span>
+                  <span className="font-mono text-[#6B7280]">
+                    {isSubAdmin ? "sub_admin" : "admin"}
+                  </span>
+                </div>
               </div>
-              <div className="flex justify-between">
-                <span className="text-[#6B7280]">Environment:</span>
-                <span className="font-semibold text-[#111111]">Production (Active)</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-[#6B7280]">Hasura Claims:</span>
-                <span className="font-mono text-[#6B7280]">x-hasura-role: dev</span>
-              </div>
-            </div>
+            )}
 
             <div className="pt-2">
               <button

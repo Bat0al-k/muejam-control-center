@@ -61,6 +61,9 @@
 // for make the root page appear
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+    experimental: {
+        serverComponentsExternalPackages: ["pdf-parse"],
+    },
     redirects: async () => {
         return [
             {

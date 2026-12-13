@@ -112,6 +112,26 @@ export async function PATCH(request: NextRequest) {
     }
 }
 
+export async function POST() {
+    const auth = await getCurrentAuth();
+    if (!auth) {
+        return NextResponse.json(
+            { message: "Authentication required" },
+            { status: 401 }
+        );
+    }
+    if (auth.role !== USER_ROLES.DEVELOPER) {
+        return NextResponse.json(
+            { message: "Permission denied. Only developers can manage users." },
+            { status: 403 }
+        );
+    }
+    return NextResponse.json(
+        { message: "Method not allowed" },
+        { status: 405 }
+    );
+}
+
 export async function DELETE(request: NextRequest) {
     try {
         const auth = await getCurrentAuth();

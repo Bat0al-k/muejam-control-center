@@ -1,7 +1,19 @@
 "use client";
 
-import { FiMessageSquare, FiSend, FiInbox } from "react-icons/fi";
+import { useEffect, useState, useCallback } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import {
+  FiMessageSquare,
+  FiSend,
+  FiInbox,
+  FiBell,
+  FiBookOpen,
+  FiArrowRight,
+  FiRefreshCw,
+} from "react-icons/fi";
 import type { AuthorBookItem } from "@/features/library/library.types";
+import type { DashboardNotificationItem } from "@/features/library/review-workflow.types";
 
 const ISSUE_CATEGORIES = [
   "Format & Layout",
@@ -11,17 +23,193 @@ const ISSUE_CATEGORIES = [
   "Missing Chapters",
 ];
 
-/**
- * Placeholder for the admin → author revision requests workflow.
- * The UI is laid out, but sending is disabled until the backend is implemented.
- */
+function formatNotifDate(iso: string) {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  return d.toLocaleString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
 export function AuthorRevisionsSection({
   authorName,
   books,
+  isAuthorView = false,
 }: {
   authorName: string;
   books: AuthorBookItem[];
+  isAuthorView?: boolean;
 }) {
+  const router = useRouter();
+  const [notifications, setNotifications] = useState<DashboardNotificationItem[]>(
+    []
+  );
+  const [unreadCount, setUnreadCount] = useState(0);
+  const [loadingNotifs, setLoadingNotifs] = useState(false);
+
+  const loadAuthorNotifications = useCallback(async () => {
+    if (!isAuthorView) return;
+    try {
+      setLoadingNotifs(true);
+      const res = await fetch("/api/library/notifications", {
+        cache: "no-store",
+      });
+      if (!res.ok) return;
+      const json = await res.json();
+      if (Array.isArray(json.notifications)) {
+        const ownBookIds = new Set(books.map((b) => b.id));
+        const filtered = (json.notifications as DashboardNotificationItem[]).filter(
+          (n) => {
+            const bookId = n.metadata?.bookId;
+            return !bookId || ownBookIds.size === 0 || ownBookIds.has(bookId);
+          }
+        );
+        setNotifications(filtered);
+        setUnreadCount(filtered.filter((n) => !n.isRead).length);
+      }
+    } catch {
+      // Ignore network error
+    } finally {
+      setLoadingNotifs(false);
+    }
+  }, [isAuthorView, books]);
+
+  useEffect(() => {
+    loadAuthorNotifications();
+  }, [loadAuthorNotifications]);
+
+  const handleOpenNotification = (notif: DashboardNotificationItem) => {
+    if (!notif.isRead) {
+      setNotifications((prev) =>
+        prev.map((n) => (n.id === notif.id ? { ...n, isRead: true } : n))
+      );
+      setUnreadCount((c) => Math.max(0, c - 1));
+      fetch("/api/library/notifications", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ids: [notif.id] }),
+      }).catch(() => {});
+    }
+    if (notif.link) {
+      router.push(notif.link);
+    }
+  };
+
+  if (isAuthorView) {
+    return (
+      <section className="overflow-hidden rounded-2xl border border-[#E5E7EB] bg-white shadow-2xs">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#F0F0F2] px-5 py-4">
+          <div className="flex items-start gap-2.5">
+            <span className="mt-0.5 flex h-8 w-8 items-center justify-center rounded-xl bg-[#FFF3EE] text-[#E8785A]">
+              <FiBell className="h-4 w-4" />
+            </span>
+            <div>
+              <div className="flex items-center gap-2">
+                <h2 className="font-syne text-base font-bold text-[#111111]">
+                  Admin Messages &amp; Notifications
+                </h2>
+                {unreadCount > 0 && (
+                  <span className="rounded-full border border-[#FCD9CE] bg-[#FFF3EE] px-2 py-0.5 text-[10px] font-bold text-[#E8785A]">
+                    {unreadCount} Unread
+                  </span>
+                )}
+              </div>
+              <p className="text-xs text-[#6B7280]">
+                Revision requests, approvals, and editorial updates from the admin team on your books.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={loadAuthorNotifications}
+              disabled={loadingNotifs}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[#E5E7EB] bg-white px-3 py-1.5 text-xs font-semibold text-[#374151] hover:bg-[#FAFAFB] cursor-pointer disabled:opacity-50"
+            >
+              <FiRefreshCw
+                className={`h-3.5 w-3.5 ${loadingNotifs ? "animate-spin text-[#E8785A]" : ""}`}
+              />
+              <span>Refresh</span>
+            </button>
+            <Link
+              href="/dashboard/library/messages"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#111111] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#E8785A] transition-colors"
+            >
+              <span>All Messages</span>
+              <FiArrowRight className="h-3.5 w-3.5" />
+            </Link>
+          </div>
+        </div>
+
+        {loadingNotifs && notifications.length === 0 ? (
+          <div className="p-8 text-center text-xs text-[#6B7280]">
+            Loading messages from admin...
+          </div>
+        ) : notifications.length === 0 ? (
+          <div className="flex flex-col items-center justify-center p-10 text-center">
+            <span className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-100 text-[#9CA3AF]">
+              <FiInbox className="h-6 w-6" />
+            </span>
+            <p className="font-syne text-sm font-bold text-[#111111]">
+              No admin messages yet
+            </p>
+            <p className="mt-1 max-w-sm text-xs text-[#6B7280]">
+              When the editorial team reviews, approves, or requests changes on any of your books, their messages will appear here.
+            </p>
+          </div>
+        ) : (
+          <div className="divide-y divide-[#F0F0F2]">
+            {notifications.slice(0, 10).map((notif) => (
+              <div
+                key={notif.id}
+                onClick={() => handleOpenNotification(notif)}
+                className={`flex flex-col gap-2 px-5 py-4 sm:flex-row sm:items-center sm:justify-between cursor-pointer transition-colors ${
+                  notif.isRead
+                    ? "bg-white hover:bg-[#FAFAFB]"
+                    : "bg-[#FFF8F6] hover:bg-[#FFF3EE]"
+                }`}
+              >
+                <div className="flex items-start gap-3 min-w-0">
+                  <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#006A61]/10 text-[#006A61]">
+                    <FiBookOpen className="h-4 w-4" />
+                  </span>
+                  <div className="min-w-0 space-y-1">
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs font-bold text-[#111111]">
+                        {notif.title}
+                      </span>
+                      {!notif.isRead && (
+                        <span className="h-2 w-2 rounded-full bg-[#E8785A]" />
+                      )}
+                    </div>
+                    <p className="whitespace-pre-line text-xs text-[#4B5563]">
+                      {notif.body}
+                    </p>
+                    <span className="block font-mono text-[10px] text-[#9CA3AF]">
+                      {formatNotifDate(notif.createdAt)}
+                    </span>
+                  </div>
+                </div>
+
+                {notif.link && (
+                  <span className="inline-flex items-center gap-1 self-start sm:self-center shrink-0 rounded-lg border border-[#E5E7EB] bg-white px-3 py-1.5 text-[11px] font-bold text-[#006A61]">
+                    <span>{notif.metadata?.ctaLabel || "View Book"}</span>
+                    <FiArrowRight className="h-3 w-3" />
+                  </span>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+    );
+  }
+
   return (
     <section className="overflow-hidden rounded-2xl border border-[#E5E7EB] bg-white shadow-2xs">
       <div className="flex items-center justify-between gap-3 border-b border-[#F0F0F2] px-5 py-4">

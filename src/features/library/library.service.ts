@@ -1,6 +1,6 @@
-import { executeGraphQL } from "@/graphql/client";
+import { executeGraphQL, type ExecuteGraphQLOptions } from "@/graphql/client";
 import {
-    GET_ALL_USERS_WITH_ACTIVITY,
+    GET_LIBRARY_USERS_WITH_ACTIVITY,
     GET_LIBRARY_USER_DETAILS,
 } from "@/graphql/queries/library/users";
 import {
@@ -18,9 +18,9 @@ import {
     GET_LIBRARY_AUTHOR_PROFILE,
     GET_LIBRARY_AUTHOR_ACCOUNT,
     GET_LIBRARY_BOOKS_BY_USER,
+    UPDATE_LIBRARY_AUTHOR_PROFILE,
     SEARCH_LIBRARY_USERS_BY_EMAIL,
 } from "@/graphql/queries/library/authors";
-import type { AllUsersWithActivityResponse } from "@/features/studio/studio.service";
 import type {
     AuthorBookItem,
     BookEditorialReview,
@@ -32,7 +32,9 @@ import type {
     SubmissionStatus,
 } from "./library.types";
 import { getEditorialReviewById } from "./mock-data";
+import { INSERT_LIBRARY_CHAPTER } from "@/graphql/queries/library/reviews";
 import { createInitialSubmissionSnapshot } from "./review-workflow.service";
+import type { ChapterSnapshotItem } from "./review-workflow.types";
 
 const PRESENCE_WINDOW_MS = 90 * 1000; // 90 seconds per USER_ACTIVITY_AND_LTS_UPDATES.pdf
 
@@ -73,26 +75,55 @@ export interface LibraryUsersData {
     totalPlatformAccounts: number;
 }
 
-export async function getLibraryUsers(): Promise<LibraryUsersData> {
-    const data = await executeGraphQL<AllUsersWithActivityResponse>(
-        GET_ALL_USERS_WITH_ACTIVITY,
+interface LibraryUsersQueryResponse {
+    auth_users: {
+        id: string;
+        display_name: string | null;
+        email: string | null;
+        last_seen: string | null;
+        phone_number: string | null;
+        email_verified: boolean | null;
+        disabled: boolean | null;
+        default_role: string | null;
+        created_at: string | null;
+        updated_at: string | null;
+    }[];
+    auth_user_activity: {
+        user_id: string;
+        last_login_at: string | null;
+        last_login_product: string | null;
+        account_status: string | null;
+        created_at: string | null;
+        updated_at: string | null;
+    }[];
+    libaray_user_session_presence: {
+        user_id: string;
+        is_online: boolean | null;
+        last_seen: string | null;
+    }[];
+    libaray_user_sessions: {
+        session_id: string;
+        user_id: string;
+        started_at: string | null;
+        last_seen: string | null;
+        ended_at: string | null;
+    }[];
+    libaray_Autor: {
+        id: string;
+        user_id: string | null;
+        name: string;
+        book_num: number | null;
+    }[];
+}
+
+export async function getLibraryUsers(
+    graphqlOptions?: ExecuteGraphQLOptions,
+): Promise<LibraryUsersData> {
+    const data = await executeGraphQL<LibraryUsersQueryResponse>(
+        GET_LIBRARY_USERS_WITH_ACTIVITY,
+        undefined,
+        graphqlOptions,
     );
-
-    const projectsCount = new Map<string, number>();
-    for (const project of data.Voice_Studio_projects) {
-        projectsCount.set(
-            project.user_id,
-            (projectsCount.get(project.user_id) ?? 0) + 1,
-        );
-    }
-
-    const studioSessionsCount = new Map<string, number>();
-    for (const s of data.Voice_Studio_user_sessions) {
-        studioSessionsCount.set(
-            s.user_id,
-            (studioSessionsCount.get(s.user_id) ?? 0) + 1,
-        );
-    }
 
     const activityMap = new Map(
         data.auth_user_activity.map((item) => [item.user_id, item]),
@@ -105,7 +136,7 @@ export async function getLibraryUsers(): Promise<LibraryUsersData> {
 
     const libSessionsMap = new Map<
         string,
-        AllUsersWithActivityResponse["libaray_user_sessions"]
+        LibraryUsersQueryResponse["libaray_user_sessions"]
     >();
     for (const session of data.libaray_user_sessions) {
         const list = libSessionsMap.get(session.user_id) ?? [];
@@ -136,8 +167,8 @@ export async function getLibraryUsers(): Promise<LibraryUsersData> {
 
     for (const user of data.auth_users) {
         const activity = activityMap.get(user.id);
-        const userProjects = projectsCount.get(user.id) ?? 0;
-        const userStudioSess = studioSessionsCount.get(user.id) ?? 0;
+        // const userProjects = projectsCount.get(user.id) ?? 0;
+        // const userStudioSess = studioSessionsCount.get(user.id) ?? 0;
 
         // Strict product separation per USER_ACTIVITY_AND_LTS_UPDATES.pdf
         let product: "studio" | "library";
@@ -148,9 +179,7 @@ export async function getLibraryUsers(): Promise<LibraryUsersData> {
             product = activity.last_login_product;
         } else if (
             user.default_role === "admin" ||
-            user.default_role === "me" ||
-            userProjects > 0 ||
-            userStudioSess > 0
+            user.default_role === "me"
         ) {
             product = "studio";
         } else {
@@ -276,7 +305,10 @@ export async function getLibraryUsers(): Promise<LibraryUsersData> {
     };
 }
 
-export async function getLibraryUserDetails(userId: string) {
+export async function getLibraryUserDetails(
+    userId: string,
+    graphqlOptions?: ExecuteGraphQLOptions,
+) {
     const result = await executeGraphQL<{
         auth_users_by_pk: {
             id: string;
@@ -332,7 +364,7 @@ export async function getLibraryUserDetails(userId: string) {
             ended_at: string;
             accumulated_sec: number;
         }[];
-    }>(GET_LIBRARY_USER_DETAILS, { userId });
+    }>(GET_LIBRARY_USER_DETAILS, { userId }, graphqlOptions);
 
     const user = result.auth_users_by_pk;
     if (!user) return null;
@@ -437,13 +469,24 @@ export interface GraphQLBook {
         id: string;
         name: string;
     }[] | null;
-    author?: {
+    Book_Author?: {
         id: string;
         name: string;
         image_url: string | null;
         followers_num: number | null;
         book_num: number | null;
-    } | null;
+    }[] | null;
+    Bookchapters?: {
+        id: string;
+        chapter_num: number;
+        title: string;
+        content: unknown;
+        Create_at?: string;
+    }[] | null;
+}
+
+function getBookAuthor(b: GraphQLBook) {
+    return Array.isArray(b.Book_Author) ? (b.Book_Author[0] ?? null) : null;
 }
 
 export interface LibraryOverviewGraphQLResponse {
@@ -563,11 +606,11 @@ export async function getLibraryOverview(
     const hasDateFilter = Boolean(dateFilter?.startDate && dateFilter?.endDate);
     const pubDateClause = hasDateFilter
         ? {
-              publicationDate: {
-                  _gte: dateFilter!.startDate,
-                  _lte: dateFilter!.endDate,
-              },
-          }
+            publicationDate: {
+                _gte: dateFilter!.startDate,
+                _lte: dateFilter!.endDate,
+            },
+        }
         : {};
 
     const variables = {
@@ -587,11 +630,11 @@ export async function getLibraryOverview(
         userWhere:
             dateFilter?.startTimestamp && dateFilter?.endTimestamp
                 ? {
-                      created_at: {
-                          _gte: dateFilter.startTimestamp,
-                          _lte: dateFilter.endTimestamp,
-                      },
-                  }
+                    created_at: {
+                        _gte: dateFilter.startTimestamp,
+                        _lte: dateFilter.endTimestamp,
+                    },
+                }
                 : {},
     };
 
@@ -631,6 +674,7 @@ export async function getLibraryOverview(
 
     const pendingBooks: PendingBookItem[] = spotlightSource.map((b, i) => {
         const dateInfo = formatLibraryDate(b.publicationDate);
+        const bookAuthor = getBookAuthor(b);
         const isbnText = b.ISBN ? `ISBN ${b.ISBN}` : "رقم الإيداع غير مدرج";
         const theme = COVER_THEMES[i % COVER_THEMES.length];
         const categoryName = (Array.isArray(b.book_category) && b.book_category[0]?.name)
@@ -644,13 +688,13 @@ export async function getLibraryOverview(
             category: categoryName,
             timeAgo: dateInfo.timeAgo,
             title: b.title.trim(),
-            author: b.author?.name ? b.author.name.trim() : "مؤلف غير مسجل",
+            author: bookAuthor?.name ? bookAuthor.name.trim() : "مؤلف غير مسجل",
             pages,
             fileSize: pagesDisplay,
             secondaryAction: i % 2 === 0 ? "Quick Reject" : "Inspect",
             coverTheme: theme,
             coverTitle: b.title.trim().slice(0, 32),
-            coverSubtitle: b.author?.name ? b.author.name.trim() : isbnText,
+            coverSubtitle: bookAuthor?.name ? bookAuthor.name.trim() : isbnText,
             isbn: isbnText,
             coverImageUrl: b.coverImage && b.coverImage.trim() !== "" ? b.coverImage.trim() : null,
         };
@@ -659,7 +703,8 @@ export async function getLibraryOverview(
     // Map recent submissions table
     const submissions: SubmissionRecord[] = (raw.recentSubmissions || []).map((b, i) => {
         const dateInfo = formatLibraryDate(b.publicationDate);
-        const authorName = b.author?.name ? b.author.name.trim() : "مؤلف غير مسجل";
+        const bookAuthor = getBookAuthor(b);
+        const authorName = bookAuthor?.name ? bookAuthor.name.trim() : "مؤلف غير مسجل";
         const authorInitials = authorName
             .trim()
             .split(/\s+/)
@@ -668,8 +713,8 @@ export async function getLibraryOverview(
             .slice(0, 2)
             .toUpperCase() || "ك";
 
-        const authorEmail = b.author?.name
-            ? `${b.author.name.trim()}`
+        const authorEmail = bookAuthor?.name
+            ? `${bookAuthor.name.trim()}`
             : "مؤلف المنصة";
 
         const isbnText = b.ISBN ? `ISBN ${b.ISBN}` : "غير مسجل";
@@ -689,7 +734,7 @@ export async function getLibraryOverview(
             authorEmail,
             authorInitials,
             authorAvatarBg: AVATAR_BGS[i % AVATAR_BGS.length],
-            authorAvatarUrl: b.author?.image_url && b.author.image_url.trim() !== "" ? b.author.image_url.trim() : undefined,
+            authorAvatarUrl: bookAuthor?.image_url && bookAuthor.image_url.trim() !== "" ? bookAuthor.image_url.trim() : undefined,
             submittedDate: dateInfo.date,
             submittedTime: dateInfo.time,
             isToday: dateInfo.isToday,
@@ -701,7 +746,7 @@ export async function getLibraryOverview(
             coverImageUrl: b.coverImage && b.coverImage.trim() !== "" ? b.coverImage.trim() : undefined,
             wordCount: b.total_pages ? `${Math.round((b.total_pages * 250) / 1000)}k` : undefined,
             chapterCount: b.chapter_num ?? undefined,
-            authorBooksCount: b.author?.book_num ?? undefined,
+            authorBooksCount: bookAuthor?.book_num ?? undefined,
         };
     });
 
@@ -777,6 +822,7 @@ export async function getLibraryBooksByUser(userId: string): Promise<AuthorBookI
 
 export async function getLibraryAuthorProfile(
     authorId: string,
+    graphqlOptions?: ExecuteGraphQLOptions,
 ): Promise<LibraryAuthorProfileData | null> {
     const result = await executeGraphQL<{
         libaray_Autor_by_pk: {
@@ -789,7 +835,7 @@ export async function getLibraryAuthorProfile(
             user_id: string | null;
         } | null;
         libaray_Book: GraphQLBook[];
-    }>(GET_LIBRARY_AUTHOR_PROFILE, { authorId });
+    }>(GET_LIBRARY_AUTHOR_PROFILE, { authorId }, graphqlOptions);
 
     const author = result.libaray_Autor_by_pk;
     if (!author) return null;
@@ -808,7 +854,7 @@ export async function getLibraryAuthorProfile(
                     created_at: string | null;
                     last_seen: string | null;
                 } | null;
-            }>(GET_LIBRARY_AUTHOR_ACCOUNT, { userId: author.user_id });
+            }>(GET_LIBRARY_AUTHOR_ACCOUNT, { userId: author.user_id }, graphqlOptions);
 
             const u = accountResult.auth_users_by_pk;
             if (u) {
@@ -849,6 +895,45 @@ export async function getLibraryAuthorProfile(
     };
 }
 
+export async function updateLibraryAuthorProfile(
+    authorId: string,
+    input: {
+        name?: string;
+        bio?: string;
+        imageUrl?: string | null;
+    },
+    graphqlOptions?: ExecuteGraphQLOptions,
+) {
+    const changes: Record<string, unknown> = {};
+    if (typeof input.name === "string" && input.name.trim()) {
+        changes.name = input.name.trim();
+    }
+    if (typeof input.bio === "string") {
+        changes.bio = input.bio.trim();
+    }
+    if (input.imageUrl !== undefined) {
+        changes.image_url =
+            typeof input.imageUrl === "string" && input.imageUrl.trim()
+                ? input.imageUrl.trim()
+                : null;
+    }
+
+    const res = await executeGraphQL<{
+        update_libaray_Autor_by_pk: {
+            id: string;
+            name: string;
+            bio: string | null;
+            image_url: string | null;
+        } | null;
+    }>(
+        UPDATE_LIBRARY_AUTHOR_PROFILE,
+        { authorId, changes },
+        graphqlOptions,
+    );
+
+    return res.update_libaray_Autor_by_pk ?? null;
+}
+
 export async function deleteLibraryBook(
     id: string,
 ): Promise<{ id: string; title: string } | null> {
@@ -876,7 +961,8 @@ export async function getAllLibraryBooks(limit = 200, offset = 0): Promise<Libra
 
     const books: SubmissionRecord[] = (raw.libaray_Book || []).map((b, i) => {
         const dateInfo = formatLibraryDate(b.publicationDate);
-        const authorName = b.author?.name ? b.author.name.trim() : "مؤلف غير مسجل";
+        const bookAuthor = getBookAuthor(b);
+        const authorName = bookAuthor?.name ? bookAuthor.name.trim() : "مؤلف غير مسجل";
         const authorInitials = authorName
             .trim()
             .split(/\s+/)
@@ -885,8 +971,8 @@ export async function getAllLibraryBooks(limit = 200, offset = 0): Promise<Libra
             .slice(0, 2)
             .toUpperCase() || "ك";
 
-        const authorEmail = b.author?.name
-            ? `${b.author.name.trim()}`
+        const authorEmail = bookAuthor?.name
+            ? `${bookAuthor.name.trim()}`
             : "مؤلف المنصة";
 
         const isbnText = b.ISBN ? `ISBN ${b.ISBN}` : "غير مسجل";
@@ -906,7 +992,7 @@ export async function getAllLibraryBooks(limit = 200, offset = 0): Promise<Libra
             authorEmail,
             authorInitials,
             authorAvatarBg: AVATAR_BGS[i % AVATAR_BGS.length],
-            authorAvatarUrl: b.author?.image_url && b.author.image_url.trim() !== "" ? b.author.image_url.trim() : undefined,
+            authorAvatarUrl: bookAuthor?.image_url && bookAuthor.image_url.trim() !== "" ? bookAuthor.image_url.trim() : undefined,
             submittedDate: dateInfo.date,
             submittedTime: dateInfo.time,
             isToday: dateInfo.isToday,
@@ -918,7 +1004,7 @@ export async function getAllLibraryBooks(limit = 200, offset = 0): Promise<Libra
             coverImageUrl: b.coverImage && b.coverImage.trim() !== "" ? b.coverImage.trim() : undefined,
             wordCount: b.total_pages ? `${Math.round((b.total_pages * 250) / 1000)}k` : undefined,
             chapterCount: b.chapter_num ?? undefined,
-            authorBooksCount: b.author?.book_num ?? undefined,
+            authorBooksCount: bookAuthor?.book_num ?? undefined,
         };
     });
 
@@ -938,17 +1024,56 @@ export async function getBookEditorialDetails(id: string): Promise<BookEditorial
         const b = result.libaray_Book_by_pk;
         if (b) {
             const dateInfo = formatLibraryDate(b.publicationDate);
+            const bookAuthor = getBookAuthor(b);
             const categoryName = (Array.isArray(b.book_category) && b.book_category[0]?.name)
                 ? b.book_category[0].name.trim()
                 : "عام";
-            const authorName = b.author?.name ? b.author.name.trim() : "مؤلف غير مسجل";
+            const authorName = bookAuthor?.name ? bookAuthor.name.trim() : "مؤلف غير مسجل";
             const pages = b.total_pages && b.total_pages > 0 ? b.total_pages : 120;
             const isbnText = b.ISBN ? `ISBN ${b.ISBN}` : "غير مسجل";
+
+            const rawChapters = Array.isArray(b.Bookchapters) ? b.Bookchapters : [];
+            const mappedChapters = rawChapters.map((ch, idx) => {
+                let paragraphs: string[] = [];
+                if (Array.isArray(ch.content)) {
+                    paragraphs = ch.content
+                        .map((item) => (typeof item === "string" ? item : String(item ?? "")))
+                        .filter((s) => s.trim().length > 0);
+                } else if (typeof ch.content === "string" && ch.content.trim()) {
+                    paragraphs = ch.content
+                        .split(/\n+/)
+                        .map((s) => s.trim())
+                        .filter(Boolean);
+                }
+                return {
+                    number: ch.chapter_num || idx + 1,
+                    title: ch.title?.trim() || `الفصل ${ch.chapter_num || idx + 1}`,
+                    subtitle: b.title.trim(),
+                    paragraphs,
+                };
+            });
+
+            const totalWords = mappedChapters.reduce(
+                (sum, ch) =>
+                    sum +
+                    ch.paragraphs.reduce(
+                        (pSum, p) => pSum + p.split(/\s+/).filter(Boolean).length,
+                        0,
+                    ),
+                0,
+            );
+            const wordCountText =
+                totalWords > 0
+                    ? totalWords >= 1000
+                        ? `${(totalWords / 1000).toFixed(1)}k`
+                        : String(totalWords)
+                    : `${Math.round((pages * 250) / 1000)}k`;
 
             return {
                 id: b.id,
                 bookTitle: b.title.trim(),
-                bookSubtitle: b.description ? b.description.slice(0, 80) : "مخطوطة النشر الرقمي",
+                bookSubtitle: b.description ? b.description.slice(0, 120) : "مخطوطة النشر الرقمي",
+                description: b.description?.trim() || "",
                 edition: "الطبعة الأولى",
                 category: categoryName,
                 version: "v1.0.0",
@@ -958,36 +1083,25 @@ export async function getBookEditorialDetails(id: string): Promise<BookEditorial
                 editorialQueue: "قائمة التدقيق والمراجعة التحريرية",
                 isbn: isbnText,
                 pageCount: pages,
-                wordCount: `${Math.round((pages * 250) / 1000)}k`,
-                chapterCount: b.chapter_num || Math.max(1, Math.round(pages / 12)),
+                wordCount: wordCountText,
+                chapterCount: mappedChapters.length || b.chapter_num || 0,
                 assetArchiveSize: `${(pages * 0.045 + 3.2).toFixed(1)} MB`,
                 coverTheme: "teal",
                 coverImageUrl: b.coverImage && b.coverImage.trim() !== "" ? b.coverImage.trim() : undefined,
                 author: {
-                    id: b.author?.id,
+                    id: bookAuthor?.id,
                     name: authorName,
                     degree: "مؤلف معتمد في المنصة",
                     email: `${authorName.replace(/\s+/g, "_")}@author.platform`,
                     avatarInitials: authorName.slice(0, 2),
                     avatarBg: "bg-emerald-50 text-emerald-800",
-                    avatarUrl: b.author?.image_url || undefined,
+                    avatarUrl: bookAuthor?.image_url || undefined,
                     verified: true,
-                    booksCount: b.author?.book_num || 1,
+                    booksCount: bookAuthor?.book_num || 1,
                     avgRating: 4.9,
                     tier: "مؤلف معتمد",
                 },
-                chapters: [
-                    {
-                        number: 1,
-                        title: "الفصل الأول",
-                        subtitle: b.title.trim(),
-                        paragraphs: b.description
-                            ? [b.description]
-                            : [
-                                "تبدأ أحداث الرواية باستعراض تفاصيل البيئة والشخصيات الرئيسية في حبكة درامية متصاعدة...",
-                            ],
-                    },
-                ],
+                chapters: mappedChapters,
                 flaggedIssues: ["Format & Layout"],
                 revisionDirectives: "ملاحظات وتوجيهات التحرير الخاصة بالمخطوطة ومراجعة الصياغة والتنسيق.",
             };
@@ -1053,6 +1167,11 @@ export interface CreateLibraryBookInput {
     targetEmail?: string | null;
     actorUserId: string;
     canSelectOtherAuthor: boolean;
+    chapters?: Array<{
+        chapter_num: number;
+        title: string;
+        paragraphs: string[];
+    }>;
 }
 
 const UUID_REGEX =
@@ -1146,9 +1265,11 @@ export async function createLibraryBook(input: CreateLibraryBookInput) {
     if (
         typeof input.chapterNum === "number" &&
         Number.isFinite(input.chapterNum) &&
-        input.chapterNum >= 0
+        input.chapterNum > 0
     ) {
         object.chapter_num = Math.round(input.chapterNum);
+    } else if (Array.isArray(input.chapters) && input.chapters.length > 0) {
+        object.chapter_num = input.chapters.length;
     }
 
     if (input.isbn) {
@@ -1170,6 +1291,44 @@ export async function createLibraryBook(input: CreateLibraryBookInput) {
         throw new Error("Database did not return the created book.");
     }
 
+    // Save extracted manuscript chapters to libaray_Chapter
+    const savedChapters: ChapterSnapshotItem[] = [];
+    if (Array.isArray(input.chapters) && input.chapters.length > 0) {
+        for (let i = 0; i < input.chapters.length; i++) {
+            const ch = input.chapters[i];
+            const chNum = ch.chapter_num || i + 1;
+            const chTitle = ch.title.trim() || `الفصل ${chNum}`;
+            const chParagraphs = ch.paragraphs
+                .map((p) => p.trim())
+                .filter(Boolean);
+
+            if (chParagraphs.length === 0) continue;
+
+            const insertedCh = await executeGraphQL<{
+                insert_libaray_Chapter_one: {
+                    id: string;
+                    title: string;
+                    chapter_num: number;
+                } | null;
+            }>(INSERT_LIBRARY_CHAPTER, {
+                object: {
+                    book__id: b.id,
+                    chapter_num: chNum,
+                    title: chTitle,
+                    content: chParagraphs,
+                    Create_at: new Date().toISOString(),
+                },
+            });
+
+            savedChapters.push({
+                id: insertedCh.insert_libaray_Chapter_one?.id,
+                chapter_num: chNum,
+                title: chTitle,
+                paragraphs: chParagraphs,
+            });
+        }
+    }
+
     // Automatically record immutable v1 submission snapshot
     const catName =
         Array.isArray(b.book_category) && b.book_category[0]?.name
@@ -1186,15 +1345,79 @@ export async function createLibraryBook(input: CreateLibraryBookInput) {
             categoryName: catName,
             isbn: b.ISBN ? String(b.ISBN) : null,
             totalPages: b.total_pages ?? 0,
-            chapterNum: b.chapter_num ?? 0,
+            chapterNum: savedChapters.length || b.chapter_num || 0,
         },
-        chaptersSnapshot: [],
+        chaptersSnapshot: savedChapters,
     });
 
     return {
         book: b,
         authorEmail: targetUser.email || "",
+        chaptersSaved: savedChapters.length,
     };
+}
+
+/**
+ * Resolves the `libaray_Autor.id` for a logged-in user, creating an Author profile
+ * row automatically if the user has the `author` role but no row yet.
+ */
+export async function resolveOrCreateAuthorIdForUser(
+    userId: string,
+): Promise<{
+    authorId: string | null;
+    displayName: string;
+    email: string;
+}> {
+    const res = await executeGraphQL<{
+        auth_users_by_pk: {
+            id: string;
+            email: string | null;
+            display_name: string | null;
+            user_auth: {
+                id: string;
+                name: string | null;
+            }[];
+        } | null;
+    }>(FIND_USER_FOR_BOOK_SUBMIT_BY_ID, { id: userId });
+
+    const user = res.auth_users_by_pk;
+    if (!user) {
+        return { authorId: null, displayName: "Author", email: "" };
+    }
+
+    const email = user.email || "";
+    const existingAuthor = user.user_auth?.[0];
+    if (existingAuthor?.id) {
+        return {
+            authorId: existingAuthor.id,
+            displayName: existingAuthor.name?.trim() || user.display_name?.trim() || email || "Author",
+            email,
+        };
+    }
+
+    const authorDisplayName =
+        user.display_name?.trim() || (email ? email.split("@")[0] : "Author");
+
+    try {
+        const created = await executeGraphQL<{
+            insert_libaray_Autor_one: { id: string; name: string; user_id: string } | null;
+        }>(INSERT_AUTHOR_FOR_USER, {
+            object: {
+                name: authorDisplayName,
+                user_id: user.id,
+                bio: "",
+                book_num: 0,
+            },
+        });
+        return {
+            authorId: created.insert_libaray_Autor_one?.id ?? null,
+            displayName: authorDisplayName,
+            email,
+        };
+    } catch (err) {
+        console.error("Failed to auto-create author profile for user:", err);
+        return { authorId: null, displayName: authorDisplayName, email };
+    }
 }
 
 

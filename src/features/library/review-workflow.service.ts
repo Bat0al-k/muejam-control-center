@@ -4,17 +4,21 @@ import { executeGraphQL } from "@/graphql/client";
 import { USER_ROLES, type UserRole } from "@/features/auth/roles";
 import {
   GET_BOOK_WORKFLOW_DETAILS,
+  GET_BOOK_WORKFLOW_DETAILS_FALLBACK,
   GET_ADMIN_REVIEW_QUEUE_BOOKS,
+  GET_ADMIN_REVIEW_QUEUE_BOOKS_FALLBACK,
   INSERT_INITIAL_SUBMISSION,
   GET_ADMIN_RECIPIENTS,
   SUBMIT_ADMIN_REVIEW_TX,
   SUBMIT_AUTHOR_RESUBMISSION_TX,
+  UPDATE_BOOK_METADATA_FALLBACK,
   UPDATE_LIBRARY_CHAPTER,
   INSERT_LIBRARY_CHAPTER,
   GET_USER_DASHBOARD_NOTIFICATIONS,
   MARK_NOTIFICATIONS_READ,
   MARK_ALL_NOTIFICATIONS_READ,
 } from "@/graphql/queries/library/reviews";
+import { UPDATE_BOOK_REVIEW_STATUS } from "@/graphql/queries/library/books";
 import type {
   AdminQueueBookItem,
   BookReviewCycleRecord,
@@ -81,17 +85,31 @@ interface RawBookWorkflow {
   Category_id: string | null;
   author_id: string | null;
   book_category?: { id: string; name: string }[] | null;
-  author?: {
+  Book_Author?: {
     id: string;
     name: string | null;
     image_url: string | null;
     followers_num: number | null;
     book_num: number | null;
     user_id: string | null;
-  } | null;
+  }[] | null;
   Bookchapters?: RawChapter[] | null;
   submissions?: RawSubmission[] | null;
   review_cycles?: RawReviewCycle[] | null;
+}
+
+function getRawBookAuthor<T>(book: { Book_Author?: T[] | null }): T | null {
+  return Array.isArray(book.Book_Author) ? (book.Book_Author[0] ?? null) : null;
+}
+
+function isMissingWorkflowSchemaError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err ?? "");
+  return (
+    /not found in type/i.test(msg) &&
+    /(submissions|review_cycles|libaray_book_submissions|libaray_book_review_cycles)/i.test(
+      msg
+    )
+  );
 }
 
 function normalizeParagraphs(content: unknown): string[] {
@@ -283,7 +301,7 @@ async function ensureInitialSubmissionForBook(
       book_id: book.id,
       version_number: 1,
       status: initialStatus,
-      submitted_by_user_id: book.author?.user_id || fallbackUserId,
+      submitted_by_user_id: getRawBookAuthor(book)?.user_id || fallbackUserId,
       author_notes: "Initial submission snapshot",
       book_snapshot: bookSnapshot,
       chapters_snapshot: liveChapters,
@@ -320,10 +338,25 @@ export async function getBookWorkflowDetails(
   bookId: string,
   viewer: { userId: string; role: UserRole }
 ): Promise<BookWorkflowDetails | null> {
-  const res = await executeGraphQL<{
+  let res: {
     libaray_Book_by_pk: RawBookWorkflow | null;
     categories: { id: string; name: string }[];
-  }>(GET_BOOK_WORKFLOW_DETAILS, { bookId });
+  };
+  let usedWorkflowFallback = false;
+
+  try {
+    res = await executeGraphQL<{
+      libaray_Book_by_pk: RawBookWorkflow | null;
+      categories: { id: string; name: string }[];
+    }>(GET_BOOK_WORKFLOW_DETAILS, { bookId });
+  } catch (err) {
+    if (!isMissingWorkflowSchemaError(err)) throw err;
+    usedWorkflowFallback = true;
+    res = await executeGraphQL<{
+      libaray_Book_by_pk: RawBookWorkflow | null;
+      categories: { id: string; name: string }[];
+    }>(GET_BOOK_WORKFLOW_DETAILS_FALLBACK, { bookId });
+  }
 
   const book = res.libaray_Book_by_pk;
   if (!book) return null;
@@ -331,9 +364,11 @@ export async function getBookWorkflowDetails(
   const isAdminViewer =
     viewer.role === USER_ROLES.DEVELOPER || viewer.role === USER_ROLES.ADMIN;
 
+  const bookAuthor = getRawBookAuthor(book);
+
   // Enforce ownership: Author can only view their own books
   if (!isAdminViewer) {
-    const ownerUserId = book.author?.user_id;
+    const ownerUserId = bookAuthor?.user_id;
     if (!ownerUserId || ownerUserId !== viewer.userId) {
       throw new Error("FORBIDDEN_BOOK_ACCESS");
     }
@@ -343,7 +378,7 @@ export async function getBookWorkflowDetails(
   let rawSubs = book.submissions ?? [];
 
   // Auto-bootstrap v1 snapshot for legacy books so Version History & Comparison always work
-  if (rawSubs.length === 0) {
+  if (!usedWorkflowFallback && rawSubs.length === 0) {
     try {
       const v1 = await ensureInitialSubmissionForBook(book, viewer.userId);
       rawSubs = [v1];
@@ -385,11 +420,11 @@ export async function getBookWorkflowDetails(
       reviewStatus: book.review_status,
       publicationDate: book.publicationDate,
       author: {
-        id: book.author?.id ?? null,
-        name: book.author?.name?.trim() || "Unknown Author",
-        imageUrl: book.author?.image_url?.trim() || undefined,
-        userId: book.author?.user_id ?? null,
-        bookNum: book.author?.book_num ?? 0,
+        id: bookAuthor?.id ?? null,
+        name: bookAuthor?.name?.trim() || "Unknown Author",
+        imageUrl: bookAuthor?.image_url?.trim() || undefined,
+        userId: bookAuthor?.user_id ?? null,
+        bookNum: bookAuthor?.book_num ?? 0,
       },
     },
     liveChapters,
@@ -424,25 +459,27 @@ export async function submitAdminReview(params: {
     );
   }
 
-  const res = await executeGraphQL<{
+  let res: {
     libaray_Book_by_pk: RawBookWorkflow | null;
-  }>(GET_BOOK_WORKFLOW_DETAILS, { bookId: params.bookId });
+  };
+  let usedWorkflowFallback = false;
+
+  try {
+    res = await executeGraphQL<{
+      libaray_Book_by_pk: RawBookWorkflow | null;
+    }>(GET_BOOK_WORKFLOW_DETAILS, { bookId: params.bookId });
+  } catch (err) {
+    if (!isMissingWorkflowSchemaError(err)) throw err;
+    usedWorkflowFallback = true;
+    res = await executeGraphQL<{
+      libaray_Book_by_pk: RawBookWorkflow | null;
+    }>(GET_BOOK_WORKFLOW_DETAILS_FALLBACK, { bookId: params.bookId });
+  }
 
   const book = res.libaray_Book_by_pk;
   if (!book) {
     throw new Error("Book not found.");
   }
-
-  const latestSubmission = await ensureInitialSubmissionForBook(
-    book,
-    params.reviewerUserId
-  );
-
-  const existingReviews = book.review_cycles ?? [];
-  const nextReviewNumber =
-    existingReviews.length > 0
-      ? Math.max(...existingReviews.map((r) => r.review_number)) + 1
-      : 1;
 
   const bookReviewStatus =
     params.decision === "approved"
@@ -458,8 +495,32 @@ export async function submitAdminReview(params: {
         ? "rejected"
         : "changes_requested";
 
+  if (usedWorkflowFallback) {
+    await executeGraphQL(UPDATE_BOOK_REVIEW_STATUS, {
+      id: book.id,
+      review_status: bookReviewStatus,
+    });
+    return {
+      review: null,
+      bookStatus: bookReviewStatus,
+      submissionStatus,
+      versionNumber: 1,
+    };
+  }
+
+  const latestSubmission = await ensureInitialSubmissionForBook(
+    book,
+    params.reviewerUserId
+  );
+
+  const existingReviews = book.review_cycles ?? [];
+  const nextReviewNumber =
+    existingReviews.length > 0
+      ? Math.max(...existingReviews.map((r) => r.review_number)) + 1
+      : 1;
+
   const notifications: Record<string, unknown>[] = [];
-  const authorUserId = book.author?.user_id;
+  const authorUserId = getRawBookAuthor(book)?.user_id;
 
   if (authorUserId) {
     if (params.decision === "changes_requested") {
@@ -567,10 +628,25 @@ export async function resubmitBookByAuthor(params: {
     throw new Error("Book title is required.");
   }
 
-  const res = await executeGraphQL<{
+  let res: {
     libaray_Book_by_pk: RawBookWorkflow | null;
     categories: { id: string; name: string }[];
-  }>(GET_BOOK_WORKFLOW_DETAILS, { bookId: params.bookId });
+  };
+  let usedWorkflowFallback = false;
+
+  try {
+    res = await executeGraphQL<{
+      libaray_Book_by_pk: RawBookWorkflow | null;
+      categories: { id: string; name: string }[];
+    }>(GET_BOOK_WORKFLOW_DETAILS, { bookId: params.bookId });
+  } catch (err) {
+    if (!isMissingWorkflowSchemaError(err)) throw err;
+    usedWorkflowFallback = true;
+    res = await executeGraphQL<{
+      libaray_Book_by_pk: RawBookWorkflow | null;
+      categories: { id: string; name: string }[];
+    }>(GET_BOOK_WORKFLOW_DETAILS_FALLBACK, { bookId: params.bookId });
+  }
 
   const book = res.libaray_Book_by_pk;
   if (!book) {
@@ -581,17 +657,20 @@ export async function resubmitBookByAuthor(params: {
     params.actorRole === USER_ROLES.DEVELOPER ||
     params.actorRole === USER_ROLES.ADMIN;
 
-  if (!isAdmin && book.author?.user_id !== params.actorUserId) {
+  if (!isAdmin && getRawBookAuthor(book)?.user_id !== params.actorUserId) {
     throw new Error("FORBIDDEN_BOOK_ACCESS");
   }
 
   const existingSubs = book.submissions ?? [];
-  const latestSub =
-    existingSubs.length > 0
+  const latestSub = usedWorkflowFallback
+    ? null
+    : existingSubs.length > 0
       ? existingSubs[0]
       : await ensureInitialSubmissionForBook(book, params.actorUserId);
 
-  const latestStatus = mapRawBookStatusToSubmissionStatus(latestSub.status);
+  const latestStatus = latestSub
+    ? mapRawBookStatusToSubmissionStatus(latestSub.status)
+    : mapRawBookStatusToSubmissionStatus(book.review_status);
 
   // Enforce Section 4: Author cannot edit/resubmit while Pending review
   if (latestStatus === "pending") {
@@ -635,6 +714,7 @@ export async function resubmitBookByAuthor(params: {
             chapter_num: ch.chapter_num || i + 1,
             title: chTitle,
             content: chParagraphs,
+            Create_at: new Date().toISOString(),
           },
         });
         finalChapters.push({
@@ -649,7 +729,7 @@ export async function resubmitBookByAuthor(params: {
     finalChapters.push(...(book.Bookchapters ?? []).map(mapRawChapter));
   }
 
-  const nextVersion = latestSub.version_number + 1;
+  const nextVersion = (latestSub?.version_number ?? 1) + 1;
   const resolvedCategoryId = params.categoryId || book.Category_id || null;
   const resolvedCategoryName =
     res.categories.find((c) => c.id === resolvedCategoryId)?.name ||
@@ -667,6 +747,17 @@ export async function resubmitBookByAuthor(params: {
   }
   if (resolvedCategoryId) {
     bookPatch.Category_id = resolvedCategoryId;
+  }
+
+  if (usedWorkflowFallback) {
+    await executeGraphQL(UPDATE_BOOK_METADATA_FALLBACK, {
+      bookId: book.id,
+      bookPatch,
+    });
+    return {
+      submission: null,
+      versionNumber: nextVersion,
+    };
   }
 
   const bookSnapshot: BookSnapshotData = {
@@ -733,16 +824,16 @@ export async function getAdminReviewQueue(): Promise<{
   resubmitted: AdminQueueBookItem[];
   awaitingRevision: AdminQueueBookItem[];
 }> {
-  const res = await executeGraphQL<{
+  type QueueQueryResult = {
     libaray_Book: Array<{
       id: string;
       title: string;
       coverImage: string | null;
       review_status: string;
       publicationDate: string | null;
-      author?: { id: string; name: string | null } | null;
+      Book_Author?: { id: string; name: string | null }[] | null;
       book_category?: { id: string; name: string }[] | null;
-      submissions: Array<{
+      submissions?: Array<{
         id: string;
         version_number: number;
         status: string;
@@ -750,7 +841,7 @@ export async function getAdminReviewQueue(): Promise<{
         submitted_at: string;
         updated_at: string;
       }>;
-      review_cycles: Array<{
+      review_cycles?: Array<{
         id: string;
         submission_id: string;
         review_number: number;
@@ -760,7 +851,17 @@ export async function getAdminReviewQueue(): Promise<{
         created_at: string;
       }>;
     }>;
-  }>(GET_ADMIN_REVIEW_QUEUE_BOOKS);
+  };
+
+  let res: QueueQueryResult;
+  try {
+    res = await executeGraphQL<QueueQueryResult>(GET_ADMIN_REVIEW_QUEUE_BOOKS);
+  } catch (err) {
+    if (!isMissingWorkflowSchemaError(err)) throw err;
+    res = await executeGraphQL<QueueQueryResult>(
+      GET_ADMIN_REVIEW_QUEUE_BOOKS_FALLBACK
+    );
+  }
 
   const resubmitted: AdminQueueBookItem[] = [];
   const awaitingRevision: AdminQueueBookItem[] = [];
@@ -782,12 +883,13 @@ export async function getAdminReviewQueue(): Promise<{
         ? b.book_category[0].name.trim()
         : "عام";
 
+    const bookAuthor = getRawBookAuthor(b);
     const item: AdminQueueBookItem = {
       bookId: b.id,
       title: (b.title || "").trim(),
       coverImage: b.coverImage?.trim() || undefined,
-      authorName: b.author?.name?.trim() || "Unknown Author",
-      authorId: b.author?.id ?? null,
+      authorName: bookAuthor?.name?.trim() || "Unknown Author",
+      authorId: bookAuthor?.id ?? null,
       categoryName,
       versionNumber: latestNonDraft?.version_number ?? 1,
       bucket,
@@ -828,7 +930,7 @@ export async function getUserDashboardNotifications(
   notifications: DashboardNotificationItem[];
   unreadCount: number;
 }> {
-  const res = await executeGraphQL<{
+  let res: {
     libaray_notifications: Array<{
       id: string;
       recipient_id: string;
@@ -841,7 +943,19 @@ export async function getUserDashboardNotifications(
       is_read: boolean;
       created_at: string;
     }>;
-  }>(GET_USER_DASHBOARD_NOTIFICATIONS, { recipientId: userId, limit });
+  };
+  try {
+    res = await executeGraphQL(GET_USER_DASHBOARD_NOTIFICATIONS, {
+      recipientId: userId,
+      limit,
+    });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err ?? "");
+    if (/not found in type/i.test(msg) && /libaray_notifications/i.test(msg)) {
+      return { notifications: [], unreadCount: 0 };
+    }
+    throw err;
+  }
 
   const notifications: DashboardNotificationItem[] = (
     res.libaray_notifications ?? []

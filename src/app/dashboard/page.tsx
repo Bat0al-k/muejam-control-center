@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { getCurrentAuth } from "@/lib/server-auth";
 import { USER_ROLES } from "@/features/auth/roles";
+import { resolveOrCreateAuthorIdForUser } from "@/features/library/library.service";
 
 export default async function DashboardPage() {
     const auth = await getCurrentAuth();
@@ -14,6 +15,15 @@ export default async function DashboardPage() {
         redirect("/dashboard/studio");
     }
 
-    // Admin (Sub-admin) and Author can only access the Library
+    // Author lands directly on their own Author page
+    if (auth.role === USER_ROLES.AUTHOR) {
+        const { authorId } = await resolveOrCreateAuthorIdForUser(auth.userId);
+        if (authorId) {
+            redirect(`/dashboard/library/authors/${authorId}`);
+        }
+        redirect("/dashboard/library/messages");
+    }
+
+    // Admin (Sub-admin) accesses the Library dashboard
     redirect("/dashboard/library");
 }

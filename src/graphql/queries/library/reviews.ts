@@ -17,7 +17,7 @@ export const GET_BOOK_WORKFLOW_DETAILS = /* GraphQL */ `
         id
         name
       }
-      author {
+      Book_Author {
         id
         name
         image_url
@@ -69,6 +69,48 @@ export const GET_BOOK_WORKFLOW_DETAILS = /* GraphQL */ `
   }
 `;
 
+export const GET_BOOK_WORKFLOW_DETAILS_FALLBACK = /* GraphQL */ `
+  query GetBookWorkflowDetailsFallback($bookId: uuid!) {
+    libaray_Book_by_pk(id: $bookId) {
+      id
+      title
+      ISBN
+      coverImage
+      description
+      publicationDate
+      review_status
+      total_pages
+      chapter_num
+      views_count
+      Category_id
+      author_id
+      book_category {
+        id
+        name
+      }
+      Book_Author {
+        id
+        name
+        image_url
+        followers_num
+        book_num
+        user_id
+      }
+      Bookchapters(order_by: { chapter_num: asc }) {
+        id
+        chapter_num
+        title
+        content
+        Create_at
+      }
+    }
+    categories: libaray_Category {
+      id
+      name
+    }
+  }
+`;
+
 export const GET_ADMIN_REVIEW_QUEUE_BOOKS = /* GraphQL */ `
   query GetAdminReviewQueueBooks {
     libaray_Book(
@@ -88,7 +130,7 @@ export const GET_ADMIN_REVIEW_QUEUE_BOOKS = /* GraphQL */ `
       publicationDate
       total_pages
       chapter_num
-      author {
+      Book_Author {
         id
         name
         image_url
@@ -115,6 +157,36 @@ export const GET_ADMIN_REVIEW_QUEUE_BOOKS = /* GraphQL */ `
         admin_notes
         flagged_issues
         created_at
+      }
+    }
+  }
+`;
+
+export const GET_ADMIN_REVIEW_QUEUE_BOOKS_FALLBACK = /* GraphQL */ `
+  query GetAdminReviewQueueBooksFallback {
+    libaray_Book(
+      where: {
+        review_status: { _in: ["edit_requested", "changes_requested"] }
+      }
+      order_by: [{ publicationDate: desc_nulls_last }, { id: desc }]
+      limit: 200
+    ) {
+      id
+      title
+      coverImage
+      review_status
+      publicationDate
+      total_pages
+      chapter_num
+      Book_Author {
+        id
+        name
+        image_url
+        user_id
+      }
+      book_category {
+        id
+        name
       }
     }
   }
@@ -225,6 +297,21 @@ export const SUBMIT_AUTHOR_RESUBMISSION_TX = /* GraphQL */ `
     }
     insert_libaray_notifications(objects: $notifications) {
       affected_rows
+    }
+  }
+`;
+
+export const UPDATE_BOOK_METADATA_FALLBACK = /* GraphQL */ `
+  mutation UpdateBookMetadataFallback(
+    $bookId: uuid!
+    $bookPatch: libaray_Book_set_input!
+  ) {
+    update_libaray_Book_by_pk(pk_columns: { id: $bookId }, _set: $bookPatch) {
+      id
+      title
+      description
+      coverImage
+      review_status
     }
   }
 `;

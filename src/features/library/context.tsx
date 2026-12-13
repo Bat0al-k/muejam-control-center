@@ -40,6 +40,7 @@ export interface CreateSubmissionPayload {
   tags?: string[];
   coverImage?: string;
   manuscriptFile?: string;
+  manuscriptFileObj?: File | null;
 }
 
 interface LibraryContextType {
@@ -365,20 +366,44 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     payload: CreateSubmissionPayload
   ): Promise<boolean> => {
     try {
-      const res = await fetch("/api/library/books", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          title: payload.title.trim(),
-          description: payload.description?.trim() || "",
-          categoryId: payload.categoryId || undefined,
-          isbn: payload.isbn?.trim() || undefined,
-          pages: payload.pages?.trim() || undefined,
-          chapterNum: payload.chapterNum?.trim() || undefined,
-          coverImage: payload.coverImage || undefined,
-          authorEmail: payload.authorEmail?.trim() || undefined,
-        }),
-      });
+      let res: Response;
+
+      if (payload.manuscriptFileObj) {
+        const formData = new FormData();
+        formData.append("title", payload.title.trim());
+        formData.append("description", payload.description?.trim() || "");
+        if (payload.categoryId) formData.append("categoryId", payload.categoryId);
+        if (payload.isbn?.trim()) formData.append("isbn", payload.isbn.trim());
+        if (payload.pages?.trim()) formData.append("pages", payload.pages.trim());
+        if (payload.chapterNum?.trim()) {
+          formData.append("chapterNum", payload.chapterNum.trim());
+        }
+        if (payload.coverImage) formData.append("coverImage", payload.coverImage);
+        if (payload.authorEmail?.trim()) {
+          formData.append("authorEmail", payload.authorEmail.trim());
+        }
+        formData.append("manuscript", payload.manuscriptFileObj);
+
+        res = await fetch("/api/library/books", {
+          method: "POST",
+          body: formData,
+        });
+      } else {
+        res = await fetch("/api/library/books", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            title: payload.title.trim(),
+            description: payload.description?.trim() || "",
+            categoryId: payload.categoryId || undefined,
+            isbn: payload.isbn?.trim() || undefined,
+            pages: payload.pages?.trim() || undefined,
+            chapterNum: payload.chapterNum?.trim() || undefined,
+            coverImage: payload.coverImage || undefined,
+            authorEmail: payload.authorEmail?.trim() || undefined,
+          }),
+        });
+      }
 
       const json = await res.json().catch(() => ({}));
       if (!res.ok) {

@@ -1,3 +1,11 @@
+import { assertGraphQLOperationAllowedForRole } from "@/features/auth/hasura-permissions";
+import type { UserRole } from "@/features/auth/roles";
+
+export interface ExecuteGraphQLOptions {
+    role?: UserRole;
+    userToken?: string | null;
+}
+
 export async function getUsers() {
     const res = await fetch(process.env.NEXT_PUBLIC_HASURA_GRAPHQL_URL || "", {
         method: "POST",
@@ -49,7 +57,8 @@ interface GraphQLResponse<T> {
 
 export async function executeGraphQL<T>(
     query: string,
-    variables?: Record<string, unknown>
+    variables?: Record<string, unknown>,
+    options?: ExecuteGraphQLOptions
 ): Promise<T> {
     const url = process.env.HASURA_GRAPHQL_URL;
     const adminSecret = process.env.HASURA_ADMIN_SECRET;
@@ -62,12 +71,30 @@ export async function executeGraphQL<T>(
         throw new Error("HASURA_ADMIN_SECRET is not configured.");
     }
 
+    if (options?.role) {
+        assertGraphQLOperationAllowedForRole(options.role, query);
+    }
+
+    const useUserJwt =
+        process.env.HASURA_ENFORCE_USER_JWT === "true" &&
+        Boolean(options?.userToken) &&
+        Boolean(options?.role);
+
+    const headers: Record<string, string> = {
+        "Content-Type": "application/json",
+        ...(useUserJwt
+            ? {
+                Authorization: `Bearer ${options!.userToken}`,
+                "x-hasura-role": options!.role!,
+            }
+            : {
+                "x-hasura-admin-secret": adminSecret,
+            }),
+    };
+
     const response = await fetch(url, {
         method: "POST",
-        headers: {
-            "Content-Type": "application/json",
-            "x-hasura-admin-secret": adminSecret,
-        },
+        headers,
         body: JSON.stringify({
             query,
             variables,

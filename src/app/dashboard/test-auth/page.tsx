@@ -1,8 +1,17 @@
-import { requirePermission } from "@/lib/server-auth";
+import { redirect } from "next/navigation";
+import { getCurrentAuth, hasPermission } from "@/lib/server-auth";
 import { PERMISSIONS } from "@/features/auth/permissions";
 
 export default async function TestAuthPage() {
-    const auth = await requirePermission(PERMISSIONS.ROLES_MANAGE);
+    const auth = await getCurrentAuth();
+    if (!auth) {
+        redirect("/login");
+    }
+
+    // Sub Admin and Author cannot access Developer Administration -> redirect to Library
+    if (!hasPermission(auth.role, PERMISSIONS.ROLES_MANAGE)) {
+        redirect("/dashboard/library");
+    }
 
     return (
         <main style={{ padding: "2rem" }}>

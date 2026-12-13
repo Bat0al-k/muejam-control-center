@@ -1,12 +1,16 @@
 import { NextResponse } from "next/server";
 
-import { requirePermission } from "@/lib/server-auth";
+import { requireApiAuth } from "@/lib/server-auth";
 import { PERMISSIONS } from "@/features/auth/permissions";
 import { getStudioRecentActivity } from "@/features/studio/studio.service";
 
 export async function GET() {
     try {
-        await requirePermission(PERMISSIONS.STUDIO_VIEW);
+        const { denied } = await requireApiAuth({
+            anyPermissions: [PERMISSIONS.STUDIO_VIEW, PERMISSIONS.STUDIO_LOGS_VIEW],
+            forbiddenMessage: "Access forbidden: Studio activity logs are restricted to Developers.",
+        });
+        if (denied) return denied;
 
         const activity = await getStudioRecentActivity();
 

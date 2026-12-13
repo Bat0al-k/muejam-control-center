@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getCurrentAuth } from "@/lib/server-auth";
+import { getCurrentAuth, getCurrentAuthToken } from "@/lib/server-auth";
+import { USER_ROLES } from "@/features/auth/roles";
 import { PERMISSIONS, ROLE_PERMISSIONS } from "@/features/auth/permissions";
 import { getLibraryUserDetails } from "@/features/library/library.service";
 
@@ -18,10 +19,7 @@ export async function GET(
         }
 
         const permissions = ROLE_PERMISSIONS[auth.role] ?? [];
-        if (
-            !permissions.includes(PERMISSIONS.LIBRARY_VIEW) &&
-            !permissions.includes(PERMISSIONS.USERS_VIEW)
-        ) {
+        if (!permissions.includes(PERMISSIONS.USERS_VIEW)) {
             return NextResponse.json(
                 { message: "Access forbidden" },
                 { status: 403 },
@@ -36,7 +34,11 @@ export async function GET(
             );
         }
 
-        const details = await getLibraryUserDetails(userId);
+        const userToken = await getCurrentAuthToken();
+        const details = await getLibraryUserDetails(userId, {
+            role: auth.role,
+            userToken,
+        });
         if (!details) {
             return NextResponse.json(
                 { message: "Library user not found" },
@@ -52,5 +54,33 @@ export async function GET(
             { status: 500 },
         );
     }
+}
+
+async function forbidUserMutation() {
+    const auth = await getCurrentAuth();
+    if (!auth) {
+        return NextResponse.json(
+            { message: "Authentication required" },
+            { status: 401 },
+        );
+    }
+    if (auth.role !== USER_ROLES.DEVELOPER) {
+        return NextResponse.json(
+            { message: "Permission denied. Only developers can modify user roles or accounts." },
+            { status: 403 },
+        );
+    }
+    return NextResponse.json(
+        { message: "Use /api/library/users for user updates." },
+        { status: 405 },
+    );
+}
+
+export async function PATCH() {
+    return forbidUserMutation();
+}
+
+export async function DELETE() {
+    return forbidUserMutation();
 }
 

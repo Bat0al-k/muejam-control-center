@@ -170,6 +170,7 @@ export interface BookEditorialReview {
   id: string;
   bookTitle: string;
   bookSubtitle: string;
+  description?: string;
   edition: string;
   category: string;
   version: string;

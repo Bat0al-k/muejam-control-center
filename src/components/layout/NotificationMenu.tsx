@@ -241,7 +241,7 @@ export function NotificationMenu() {
               type="button"
               onClick={() => {
                 setIsOpen(false);
-                router.push("/dashboard/library/notifications");
+                router.push("/dashboard/library/messages");
               }}
               className="w-full flex items-center justify-center gap-1 text-xs font-semibold text-[#E8785A] hover:text-[#D96948] py-1 cursor-pointer"
             >

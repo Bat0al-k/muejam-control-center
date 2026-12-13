@@ -1,0 +1,328 @@
+{
+  "role": "sub_admin",
+  "description": "Hasura Role Permissions for Sub Admin: full Library review & catalog access, read-only Library users & authors (editable name/bio/image_url only), zero access to Voice_Studio_* tables or auth_users mutations.",
+  "tables": {
+    "libaray.Book": {
+      "select": {
+        "filter": {},
+        "columns": [
+          "id",
+          "title",
+          "ISBN",
+          "coverImage",
+          "description",
+          "publicationDate",
+          "review_status",
+          "total_pages",
+          "chapter_num",
+          "views_count",
+          "Category_id",
+          "author_id"
+        ],
+        "allow_aggregations": true
+      },
+      "insert": {
+        "check": {},
+        "columns": [
+          "title",
+          "ISBN",
+          "coverImage",
+          "description",
+          "publicationDate",
+          "review_status",
+          "total_pages",
+          "chapter_num",
+          "Category_id",
+          "author_id"
+        ]
+      },
+      "update": {
+        "filter": {},
+        "columns": [
+          "title",
+          "description",
+          "coverImage",
+          "review_status",
+          "total_pages",
+          "chapter_num",
+          "Category_id"
+        ]
+      },
+      "delete": {
+        "filter": {}
+      }
+    },
+    "libaray.Chapter": {
+      "select": {
+        "filter": {},
+        "columns": [
+          "id",
+          "book__id",
+          "chapter_num",
+          "title",
+          "content",
+          "Create_at"
+        ],
+        "allow_aggregations": true
+      },
+      "insert": {
+        "check": {},
+        "columns": [
+          "book__id",
+          "chapter_num",
+          "title",
+          "content",
+          "Create_at"
+        ]
+      },
+      "update": {
+        "filter": {},
+        "columns": [
+          "chapter_num",
+          "title",
+          "content"
+        ]
+      }
+    },
+    "libaray.Category": {
+      "select": {
+        "filter": {},
+        "columns": [
+          "id",
+          "name"
+        ],
+        "allow_aggregations": true
+      }
+    },
+    "libaray.Autor": {
+      "select": {
+        "filter": {},
+        "columns": [
+          "id",
+          "name",
+          "bio",
+          "image_url",
+          "book_num",
+          "followers_num",
+          "user_id"
+        ],
+        "allow_aggregations": true
+      },
+      "insert": {
+        "check": {},
+        "columns": [
+          "name",
+          "bio",
+          "image_url",
+          "book_num",
+          "user_id"
+        ]
+      },
+      "update": {
+        "filter": {},
+        "columns": [
+          "name",
+          "bio",
+          "image_url"
+        ]
+      }
+    },
+    "libaray.book_submissions": {
+      "select": {
+        "filter": {},
+        "columns": [
+          "id",
+          "book_id",
+          "version_number",
+          "status",
+          "submitted_by_user_id",
+          "author_notes",
+          "book_snapshot",
+          "chapters_snapshot",
+          "submitted_at",
+          "updated_at"
+        ]
+      },
+      "insert": {
+        "check": {},
+        "columns": [
+          "book_id",
+          "version_number",
+          "status",
+          "submitted_by_user_id",
+          "author_notes",
+          "book_snapshot",
+          "chapters_snapshot"
+        ]
+      },
+      "update": {
+        "filter": {},
+        "columns": [
+          "status",
+          "updated_at"
+        ]
+      }
+    },
+    "libaray.book_review_cycles": {
+      "select": {
+        "filter": {},
+        "columns": [
+          "id",
+          "book_id",
+          "submission_id",
+          "review_number",
+          "version_number",
+          "reviewer_user_id",
+          "decision",
+          "admin_notes",
+          "flagged_issues",
+          "created_at"
+        ]
+      },
+      "insert": {
+        "check": {
+          "reviewer_user_id": {
+            "_eq": "X-Hasura-User-Id"
+          }
+        },
+        "columns": [
+          "book_id",
+          "submission_id",
+          "review_number",
+          "version_number",
+          "reviewer_user_id",
+          "decision",
+          "admin_notes",
+          "flagged_issues"
+        ]
+      }
+    },
+    "libaray.notifications": {
+      "select": {
+        "filter": {
+          "recipient_id": {
+            "_eq": "X-Hasura-User-Id"
+          }
+        },
+        "columns": [
+          "id",
+          "recipient_id",
+          "actor_id",
+          "type",
+          "title",
+          "body",
+          "link",
+          "metadata",
+          "is_read",
+          "created_at"
+        ]
+      },
+      "insert": {
+        "check": {
+          "actor_id": {
+            "_eq": "X-Hasura-User-Id"
+          }
+        },
+        "columns": [
+          "recipient_id",
+          "actor_id",
+          "type",
+          "title",
+          "body",
+          "link",
+          "metadata",
+          "is_read"
+        ]
+      },
+      "update": {
+        "filter": {
+          "recipient_id": {
+            "_eq": "X-Hasura-User-Id"
+          }
+        },
+        "columns": [
+          "is_read"
+        ]
+      }
+    },
+    "libaray.user_sessions": {
+      "select": {
+        "filter": {},
+        "columns": [
+          "session_id",
+          "user_id",
+          "started_at",
+          "last_seen",
+          "ended_at"
+        ]
+      }
+    },
+    "libaray.user_session_presence": {
+      "select": {
+        "filter": {},
+        "columns": [
+          "user_id",
+          "is_online",
+          "last_seen"
+        ]
+      }
+    },
+    "libaray.chapter_read_sessions": {
+      "select": {
+        "filter": {},
+        "columns": [
+          "id",
+          "chapter_id",
+          "user_id",
+          "started_at",
+          "last_heartbeat_at",
+          "ended_at",
+          "accumulated_sec"
+        ]
+      }
+    },
+    "auth.users": {
+      "select": {
+        "filter": {},
+        "columns": [
+          "id",
+          "display_name",
+          "email",
+          "phone_number",
+          "email_verified",
+          "disabled",
+          "default_role",
+          "last_seen",
+          "created_at",
+          "updated_at"
+        ],
+        "allow_aggregations": true
+      },
+      "insert": null,
+      "update": null,
+      "delete": null
+    },
+    "auth.user_activity": {
+      "select": {
+        "filter": {},
+        "columns": [
+          "user_id",
+          "last_login_at",
+          "last_login_product",
+          "account_status",
+          "created_at",
+          "updated_at"
+        ]
+      },
+      "insert": null,
+      "update": null,
+      "delete": null
+    },
+    "Voice_Studio.*": {
+      "select": null,
+      "insert": null,
+      "update": null,
+      "delete": null
+    }
+  }
+}

@@ -15,10 +15,10 @@ export async function POST(request: NextRequest) {
             );
         }
 
-        // Only developers and admins can record manual studio payments
-        if (auth.role !== USER_ROLES.DEVELOPER && auth.role !== USER_ROLES.ADMIN) {
+        // STRICT DEVELOPER ONLY CHECK: Sub Admin & Author cannot access Studio payments
+        if (auth.role !== USER_ROLES.DEVELOPER) {
             return NextResponse.json(
-                { message: "Permission denied. Only developers and administrators can record payments." },
+                { message: "Permission denied. Only developers can record Studio payments." },
                 { status: 403 }
             );
         }

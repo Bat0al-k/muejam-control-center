@@ -13,7 +13,7 @@ const AUTHOR_BOOK_FIELDS = /* GraphQL */ `
     id
     name
   }
-  autor {
+  Book_Author {
     id
     name
     image_url
@@ -34,7 +34,7 @@ export const GET_LIBRARY_AUTHOR_PROFILE = /* GraphQL */ `
       user_id
     }
     libaray_Book(
-      where: { author: { id: { _eq: $authorId } } }
+      where: { Book_Author: { id: { _eq: $authorId } } }
       order_by: [{ publicationDate: desc_nulls_last }, { id: desc }]
     ) {
       ${AUTHOR_BOOK_FIELDS}
@@ -60,10 +60,27 @@ export const GET_LIBRARY_AUTHOR_ACCOUNT = /* GraphQL */ `
 export const GET_LIBRARY_BOOKS_BY_USER = /* GraphQL */ `
   query GetLibraryBooksByUser($userId: uuid!) {
     libaray_Book(
-      where: { author: { user_id: { _eq: $userId } } }
+      where: { Book_Author: { user_id: { _eq: $userId } } }
       order_by: [{ publicationDate: desc_nulls_last }, { id: desc }]
     ) {
       ${AUTHOR_BOOK_FIELDS}
+    }
+  }
+`;
+
+export const UPDATE_LIBRARY_AUTHOR_PROFILE = /* GraphQL */ `
+  mutation UpdateLibraryAuthorProfile(
+    $authorId: uuid!
+    $changes: libaray_Autor_set_input!
+  ) {
+    update_libaray_Autor_by_pk(pk_columns: { id: $authorId }, _set: $changes) {
+      id
+      name
+      bio
+      image_url
+      book_num
+      followers_num
+      user_id
     }
   }
 `;

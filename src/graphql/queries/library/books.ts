@@ -57,7 +57,7 @@ export const GET_LIBRARY_OVERVIEW_DATA = /* GraphQL */ `
         id
         name
       }
-      author {
+      Book_Author {
         id
         name
         image_url
@@ -84,7 +84,7 @@ export const GET_LIBRARY_OVERVIEW_DATA = /* GraphQL */ `
         id
         name
       }
-      author {
+      Book_Author {
         id
         name
         image_url
@@ -120,7 +120,7 @@ export const GET_ALL_LIBRARY_BOOKS = /* GraphQL */ `
         id
         name
       }
-      author {
+      Book_Author {
         id
         name
         image_url
@@ -157,12 +157,19 @@ export const GET_BOOK_BY_ID = /* GraphQL */ `
         id
         name
       }
-      author {
+      Book_Author {
         id
         name
         image_url
         followers_num
         book_num
+      }
+      Bookchapters(order_by: { chapter_num: asc }) {
+        id
+        chapter_num
+        title
+        content
+        Create_at
       }
     }
   }
@@ -249,7 +256,7 @@ export const INSERT_LIBRARY_BOOK = /* GraphQL */ `
         id
         name
       }
-      author {
+      Book_Author {
         id
         name
         image_url
