@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentAuth } from "@/lib/server-auth";
 import { resubmitBookByAuthor } from "@/features/library/review-workflow.service";
+import { parseManuscriptFile } from "@/features/library/manuscript-parser";
 
 export async function POST(
   request: NextRequest,
@@ -15,21 +16,93 @@ export async function POST(
       );
     }
 
-    const body = (await request.json().catch(() => ({}))) as {
-      title?: string;
-      description?: string;
-      coverImage?: string | null;
-      categoryId?: string | null;
-      authorNotes?: string;
-      chapters?: Array<{
-        id?: string;
-        chapter_num: number;
-        title: string;
-        paragraphs: string[];
-      }>;
-    };
+    const contentType = request.headers.get("content-type") || "";
+    let title = "";
+    let description = "";
+    let coverImage: string | null | undefined = undefined;
+    let categoryId: string | null | undefined = undefined;
+    let authorNotes: string | undefined = undefined;
+    let chapters:
+      | Array<{
+          id?: string;
+          chapter_num: number;
+          title: string;
+          paragraphs: string[];
+        }>
+      | undefined = undefined;
 
-    if (!body.title || !body.title.trim()) {
+    if (contentType.includes("multipart/form-data")) {
+      const formData = await request.formData();
+      const getStr = (key: string) => {
+        const v = formData.get(key);
+        return typeof v === "string" ? v : "";
+      };
+
+      title = getStr("title");
+      description = getStr("description");
+      const rawCover = formData.get("coverImage");
+      if (typeof rawCover === "string") {
+        coverImage = rawCover.trim() || null;
+      }
+      const rawCategory = getStr("categoryId");
+      categoryId = rawCategory || null;
+      authorNotes = getStr("authorNotes") || undefined;
+
+      const rawChapters = getStr("chapters");
+      if (rawChapters) {
+        try {
+          const parsed = JSON.parse(rawChapters);
+          if (Array.isArray(parsed)) {
+            chapters = parsed;
+          }
+        } catch {
+          // ignore malformed chapters json
+        }
+      }
+
+      const manuscriptEntry = formData.get("manuscript");
+      if (
+        manuscriptEntry &&
+        manuscriptEntry instanceof File &&
+        manuscriptEntry.size > 0
+      ) {
+        const arrayBuffer = await manuscriptEntry.arrayBuffer();
+        const parsedFile = await parseManuscriptFile({
+          buffer: Buffer.from(arrayBuffer),
+          filename: manuscriptEntry.name,
+          mimeType: manuscriptEntry.type,
+          bookTitle: title,
+        });
+        chapters = parsedFile.chapters.map((ch) => ({
+          chapter_num: ch.chapter_num,
+          title: ch.title,
+          paragraphs: ch.paragraphs,
+        }));
+      }
+    } else {
+      const body = (await request.json().catch(() => ({}))) as {
+        title?: string;
+        description?: string;
+        coverImage?: string | null;
+        categoryId?: string | null;
+        authorNotes?: string;
+        chapters?: Array<{
+          id?: string;
+          chapter_num: number;
+          title: string;
+          paragraphs: string[];
+        }>;
+      };
+
+      title = body.title || "";
+      description = body.description || "";
+      coverImage = body.coverImage;
+      categoryId = body.categoryId;
+      authorNotes = body.authorNotes;
+      chapters = body.chapters;
+    }
+
+    if (!title || !title.trim()) {
       return NextResponse.json(
         { message: "Book title is required." },
         { status: 400 }
@@ -40,12 +113,12 @@ export async function POST(
       bookId: params.id,
       actorUserId: auth.userId,
       actorRole: auth.role,
-      title: body.title,
-      description: body.description || "",
-      coverImage: body.coverImage,
-      categoryId: body.categoryId,
-      authorNotes: body.authorNotes,
-      chapters: body.chapters,
+      title,
+      description,
+      coverImage,
+      categoryId,
+      authorNotes,
+      chapters,
     });
 
     return NextResponse.json({ success: true, ...result }, { status: 201 });
@@ -62,7 +135,9 @@ export async function POST(
     const status =
       message.includes("Pending") ||
       message.includes("required") ||
-      message.includes("not found")
+      message.includes("not found") ||
+      message.includes("Unsupported manuscript") ||
+      message.includes("Could not extract")
         ? 400
         : 500;
     return NextResponse.json({ message }, { status });

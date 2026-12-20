@@ -164,6 +164,34 @@ export function VersionComparisonBanner({
   const chaptersCountChanged =
     leftSub.chaptersSnapshot.length !== rightSub.chaptersSnapshot.length;
 
+  const allChapterNums = Array.from(
+    new Set([
+      ...leftSub.chaptersSnapshot.map((c) => c.chapter_num),
+      ...rightSub.chaptersSnapshot.map((c) => c.chapter_num),
+    ])
+  ).sort((a, b) => a - b);
+
+  const chapterDiffs = allChapterNums.map((num) => {
+    const prevCh =
+      leftSub.chaptersSnapshot.find((c) => c.chapter_num === num) ?? null;
+    const currCh =
+      rightSub.chaptersSnapshot.find((c) => c.chapter_num === num) ?? null;
+    const prevText = prevCh ? prevCh.paragraphs.join("\n\n") : "";
+    const currText = currCh ? currCh.paragraphs.join("\n\n") : "";
+    const status: "added" | "removed" | "modified" | "unchanged" = !prevCh
+      ? "added"
+      : !currCh
+        ? "removed"
+        : prevCh.title !== currCh.title || prevText !== currText
+          ? "modified"
+          : "unchanged";
+    return { num, prevCh, currCh, prevText, currText, status };
+  });
+
+  const changedChaptersCount = chapterDiffs.filter(
+    (d) => d.status !== "unchanged"
+  ).length;
+
   return (
     <div className="rounded-2xl border border-[#E5E7EB] bg-white shadow-xs overflow-hidden">
       <button
@@ -298,6 +326,87 @@ export function VersionComparisonBanner({
               </div>
             ))}
           </div>
+
+          {/* Chapter-by-Chapter Content Comparison */}
+          {chapterDiffs.length > 0 && (
+            <div className="space-y-3 pt-2 border-t border-[#F0F0F2]">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <h4 className="font-syne text-xs font-bold text-[#111111]">
+                  Chapter-by-Chapter Comparison ({chapterDiffs.length} chapters)
+                </h4>
+                <span className="text-[11px] font-semibold text-[#6B7280]">
+                  {changedChaptersCount > 0 ? (
+                    <span className="text-[#E8785A]">
+                      {changedChaptersCount} chapter(s) updated
+                    </span>
+                  ) : (
+                    "No chapter text changes detected"
+                  )}
+                </span>
+              </div>
+
+              <div className="space-y-3 max-h-96 overflow-y-auto pr-1">
+                {chapterDiffs.map((diff) => (
+                  <div
+                    key={diff.num}
+                    className={`rounded-xl border p-3 space-y-2 text-xs ${
+                      diff.status === "modified"
+                        ? "border-[#FCD9CE] bg-[#FFF8F6]/60"
+                        : diff.status === "added"
+                          ? "border-[#A7F3D0] bg-[#EAFBF1]/50"
+                          : diff.status === "removed"
+                            ? "border-red-200 bg-red-50/50"
+                            : "border-[#E5E7EB] bg-[#FAFAFB]"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-bold text-[#111111]">
+                        Chapter {diff.num}
+                      </span>
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
+                          diff.status === "modified"
+                            ? "bg-[#FFF3EE] text-[#E8785A] border border-[#FCD9CE]"
+                            : diff.status === "added"
+                              ? "bg-[#EAFBF1] text-[#065F46] border border-[#A7F3D0]"
+                              : diff.status === "removed"
+                                ? "bg-red-50 text-red-700 border border-red-200"
+                                : "bg-slate-100 text-[#6B7280]"
+                        }`}
+                      >
+                        {diff.status}
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                      <div className="rounded-lg bg-white border border-[#E5E7EB] p-2.5 space-y-1">
+                        <span className="text-[10px] font-bold text-[#9CA3AF] block">
+                          v{leftSub.versionNumber} · {diff.prevCh?.title || "Not present"}
+                        </span>
+                        <p
+                          dir="auto"
+                          className="whitespace-pre-line text-[11px] text-[#4B5563] line-clamp-6"
+                        >
+                          {diff.prevText || "—"}
+                        </p>
+                      </div>
+                      <div className="rounded-lg bg-white border border-[#E5E7EB] p-2.5 space-y-1">
+                        <span className="text-[10px] font-bold text-[#006A61] block">
+                          v{rightSub.versionNumber} · {diff.currCh?.title || "Removed"}
+                        </span>
+                        <p
+                          dir="auto"
+                          className="whitespace-pre-line text-[11px] text-[#111111] line-clamp-6"
+                        >
+                          {diff.currText || "—"}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
       )}
     </div>

@@ -122,9 +122,15 @@ export interface DashboardNotificationItem {
   link: string;
   metadata: {
     bookId?: string;
+    bookTitle?: string;
+    statusLabel?: string;
+    adminNotes?: string;
+    flaggedIssues?: string[];
     submissionId?: string;
     versionNumber?: number;
     ctaLabel?: string;
+    secondaryCtaLabel?: string;
+    secondaryLink?: string;
     [key: string]: unknown;
   };
   isRead: boolean;

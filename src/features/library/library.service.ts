@@ -1337,6 +1337,11 @@ export async function createLibraryBook(input: CreateLibraryBookInput) {
     await createInitialSubmissionSnapshot({
         bookId: b.id,
         submittedByUserId: targetUser.id,
+        authorName:
+            targetUser.user_auth?.[0]?.name?.trim() ||
+            targetUser.display_name?.trim() ||
+            targetUser.email ||
+            "Author",
         bookSnapshot: {
             title: b.title.trim(),
             description: (b.description || "").trim(),

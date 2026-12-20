@@ -37,6 +37,7 @@ export async function POST(
       decision?: ReviewDecision;
       adminNotes?: string;
       flaggedIssues?: string[];
+      sendEmail?: boolean;
     };
 
     if (!body.decision || !ALLOWED_DECISIONS.includes(body.decision)) {
@@ -72,6 +73,7 @@ export async function POST(
         ? body.flaggedIssues.map(String)
         : [],
       reviewerUserId: auth.userId,
+      sendEmail: body.sendEmail !== false,
     });
 
     return NextResponse.json({ success: true, ...result }, { status: 201 });

@@ -19,6 +19,22 @@ import {
   MARK_ALL_NOTIFICATIONS_READ,
 } from "@/graphql/queries/library/reviews";
 import { UPDATE_BOOK_REVIEW_STATUS } from "@/graphql/queries/library/books";
+import { GET_LIBRARY_AUTHOR_ACCOUNT } from "@/graphql/queries/library/authors";
+import {
+  sendAdminSubmissionEmail,
+  sendBookReviewEmail,
+} from "@/lib/mailer";
+import {
+  appendStoreNotifications,
+  ensureStoreInitialSubmission,
+  getAllStoreWorkflowState,
+  getStoreReviewCyclesForBook,
+  getStoreSubmissionsForBook,
+  getStoreUserNotifications,
+  markStoreNotificationsRead,
+  saveStoreAdminReview,
+  saveStoreAuthorResubmission,
+} from "./workflow-fallback-store";
 import type {
   AdminQueueBookItem,
   BookReviewCycleRecord,
@@ -106,10 +122,70 @@ function isMissingWorkflowSchemaError(err: unknown): boolean {
   const msg = err instanceof Error ? err.message : String(err ?? "");
   return (
     /not found in type/i.test(msg) &&
-    /(submissions|review_cycles|libaray_book_submissions|libaray_book_review_cycles)/i.test(
+    /(submissions|review_cycles|libaray_book_submissions|libaray_book_review_cycles|libaray_notifications)/i.test(
       msg
     )
   );
+}
+
+function isMissingNotificationsSchemaError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err ?? "");
+  return /not found in type/i.test(msg) && /libaray_notifications/i.test(msg);
+}
+
+async function getAuthorEmailByUserId(userId: string | null | undefined): Promise<string | null> {
+  if (!userId) return null;
+  try {
+    const res = await executeGraphQL<{
+      auth_users_by_pk: { email: string | null } | null;
+    }>(GET_LIBRARY_AUTHOR_ACCOUNT, { userId });
+    return res.auth_users_by_pk?.email?.trim() || null;
+  } catch {
+    return null;
+  }
+}
+
+async function getReviewerDisplayName(userId: string): Promise<string> {
+  try {
+    const res = await executeGraphQL<{
+      auth_users_by_pk: { display_name: string | null; email: string | null } | null;
+    }>(GET_LIBRARY_AUTHOR_ACCOUNT, { userId });
+    return (
+      res.auth_users_by_pk?.display_name?.trim() ||
+      res.auth_users_by_pk?.email?.trim() ||
+      "Admin Reviewer"
+    );
+  } catch {
+    return "Admin Reviewer";
+  }
+}
+
+async function getAdminRecipientAccounts(): Promise<
+  Array<{ id: string; email: string | null; display_name: string | null }>
+> {
+  try {
+    const res = await executeGraphQL<{
+      auth_users: Array<{
+        id: string;
+        email: string | null;
+        display_name: string | null;
+      }>;
+    }>(GET_ADMIN_RECIPIENTS);
+    return res.auth_users ?? [];
+  } catch {
+    return [];
+  }
+}
+
+function formatAdminNotesBullets(notes: string): string {
+  const lines = notes
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+  if (lines.length === 0) return "";
+  return lines
+    .map((l) => (l.startsWith("-") || l.startsWith("•") ? l : `- ${l}`))
+    .join("\n");
 }
 
 function normalizeParagraphs(content: unknown): string[] {
@@ -316,9 +392,15 @@ export async function createInitialSubmissionSnapshot(params: {
   submittedByUserId: string;
   bookSnapshot: BookSnapshotData;
   chaptersSnapshot?: ChapterSnapshotItem[];
+  authorName?: string;
 }) {
+  const chapters = params.chaptersSnapshot ?? [];
+  let createdSubmissionId: string | undefined;
+
   try {
-    await executeGraphQL(INSERT_INITIAL_SUBMISSION, {
+    const res = await executeGraphQL<{
+      insert_libaray_book_submissions_one: RawSubmission | null;
+    }>(INSERT_INITIAL_SUBMISSION, {
       object: {
         book_id: params.bookId,
         version_number: 1,
@@ -326,11 +408,70 @@ export async function createInitialSubmissionSnapshot(params: {
         submitted_by_user_id: params.submittedByUserId,
         author_notes: "Initial book submission",
         book_snapshot: params.bookSnapshot,
-        chapters_snapshot: params.chaptersSnapshot ?? [],
+        chapters_snapshot: chapters,
       },
     });
+    createdSubmissionId = res.insert_libaray_book_submissions_one?.id;
   } catch (err) {
-    console.error("Failed to create initial v1 submission snapshot:", err);
+    if (isMissingWorkflowSchemaError(err)) {
+      const storeSub = await ensureStoreInitialSubmission({
+        bookId: params.bookId,
+        submittedByUserId: params.submittedByUserId,
+        status: "pending",
+        authorNotes: "Initial book submission",
+        bookSnapshot: params.bookSnapshot,
+        chaptersSnapshot: chapters,
+      });
+      createdSubmissionId = storeSub.id;
+    } else {
+      console.error("Failed to create initial v1 submission snapshot:", err);
+    }
+  }
+
+  // Notify admins about the new submission (Dashboard + Email)
+  const admins = await getAdminRecipientAccounts();
+  if (admins.length > 0) {
+    const title = params.bookSnapshot.title;
+    const authorLabel = params.authorName?.trim() || "Author";
+    const notifItems = admins.map((admin) => ({
+      recipientId: admin.id,
+      actorId: params.submittedByUserId,
+      type: "book_submitted",
+      title: "New Book Submission",
+      body: `Book: ${title}\nAuthor: ${authorLabel}\nStatus: Pending Review\nVersion: v1`,
+      link: `/dashboard/library/reviews/${params.bookId}`,
+      metadata: {
+        bookId: params.bookId,
+        bookTitle: title,
+        statusLabel: "Pending Review",
+        submissionId: createdSubmissionId,
+        versionNumber: 1,
+        ctaLabel: "Review Book",
+      },
+      isRead: false,
+    }));
+
+    try {
+      await appendStoreNotifications(notifItems);
+    } catch (err) {
+      console.error("Failed to save admin submission notification:", err);
+    }
+
+    const adminEmails = admins
+      .map((a) => a.email)
+      .filter((e): e is string => Boolean(e));
+    if (adminEmails.length > 0) {
+      sendAdminSubmissionEmail({
+        toEmails: adminEmails,
+        bookId: params.bookId,
+        bookTitle: title,
+        authorName: authorLabel,
+        versionNumber: 1,
+        isResubmission: false,
+      }).catch((err) => {
+        console.error("Failed to send new submission email to admins:", err);
+      });
+    }
   }
 }
 
@@ -375,21 +516,39 @@ export async function getBookWorkflowDetails(
   }
 
   const liveChapters = (book.Bookchapters ?? []).map(mapRawChapter);
-  let rawSubs = book.submissions ?? [];
+  let submissions: BookSubmissionVersion[] = [];
+  let reviewCycles: BookReviewCycleRecord[] = [];
 
-  // Auto-bootstrap v1 snapshot for legacy books so Version History & Comparison always work
-  if (!usedWorkflowFallback && rawSubs.length === 0) {
-    try {
-      const v1 = await ensureInitialSubmissionForBook(book, viewer.userId);
-      rawSubs = [v1];
-    } catch (err) {
-      console.error("Could not bootstrap v1 submission:", err);
+  if (usedWorkflowFallback) {
+    let storeSubs = await getStoreSubmissionsForBook(book.id);
+    if (storeSubs.length === 0) {
+      const bootstrapped = await ensureStoreInitialSubmission({
+        bookId: book.id,
+        submittedByUserId: bookAuthor?.user_id || viewer.userId,
+        status: mapRawBookStatusToSubmissionStatus(book.review_status),
+        authorNotes: "Initial submission snapshot",
+        bookSnapshot: buildBookSnapshotFromRaw(book),
+        chaptersSnapshot: liveChapters,
+      });
+      storeSubs = [bootstrapped];
     }
+    submissions = storeSubs;
+    reviewCycles = await getStoreReviewCyclesForBook(book.id);
+  } else {
+    let rawSubs = book.submissions ?? [];
+    if (rawSubs.length === 0) {
+      try {
+        const v1 = await ensureInitialSubmissionForBook(book, viewer.userId);
+        rawSubs = [v1];
+      } catch (err) {
+        console.error("Could not bootstrap v1 submission:", err);
+      }
+    }
+    submissions = rawSubs.map(mapRawSubmission);
+    reviewCycles = (book.review_cycles ?? []).map(mapRawReviewCycle);
   }
 
-  const submissions = rawSubs.map(mapRawSubmission);
-  const reviewCycles = (book.review_cycles ?? []).map(mapRawReviewCycle);
-  const workflowBucket = computeWorkflowBucket(rawSubs, book.review_status);
+  const workflowBucket = computeWorkflowBucket(submissions, book.review_status);
   const currentVersion =
     submissions.length > 0 ? submissions[0].versionNumber : 1;
 
@@ -445,6 +604,7 @@ export async function submitAdminReview(params: {
   adminNotes: string;
   flaggedIssues?: string[];
   reviewerUserId: string;
+  sendEmail?: boolean;
 }) {
   const notes = params.adminNotes.trim();
   if (
@@ -481,6 +641,7 @@ export async function submitAdminReview(params: {
     throw new Error("Book not found.");
   }
 
+  const bookTitle = book.title.trim();
   const bookReviewStatus =
     params.decision === "approved"
       ? "approved"
@@ -488,122 +649,227 @@ export async function submitAdminReview(params: {
         ? "rejected"
         : "edit_requested";
 
-  const submissionStatus =
+  const submissionStatus: SubmissionWorkflowStatus =
     params.decision === "approved"
       ? "approved"
       : params.decision === "rejected"
         ? "rejected"
         : "changes_requested";
 
+  const statusLabel =
+    params.decision === "approved"
+      ? "Approved"
+      : params.decision === "rejected"
+        ? "Rejected"
+        : "Changes Requested";
+
+  const authorUserId = getRawBookAuthor(book)?.user_id ?? null;
+  const authorName = getRawBookAuthor(book)?.name?.trim() || "Author";
+  const flaggedIssues = params.flaggedIssues ?? [];
+  const effectiveNotes =
+    notes || (params.decision === "approved" ? "All changes approved." : "");
+  const bulletedNotes = formatAdminNotesBullets(effectiveNotes);
+
+  const buildAuthorNotification = (submissionId: string, versionNumber: number) => {
+    if (!authorUserId) return null;
+
+    if (params.decision === "changes_requested") {
+      return {
+        recipientId: authorUserId,
+        actorId: params.reviewerUserId,
+        type: "book_revision_required",
+        title: "Book Revision Required",
+        body: `Book: ${bookTitle}\nStatus: Changes Requested\n\nAdmin Notes:\n${bulletedNotes}`,
+        link: `/dashboard/library/books/${book.id}`,
+        metadata: {
+          bookId: book.id,
+          bookTitle,
+          statusLabel: "Changes Requested",
+          adminNotes: effectiveNotes,
+          flaggedIssues,
+          submissionId,
+          versionNumber,
+          ctaLabel: "View Book",
+          secondaryCtaLabel: "Edit & Resubmit",
+          secondaryLink: `/dashboard/library/books/${book.id}?edit=1`,
+        },
+        isRead: false,
+      };
+    }
+
+    if (params.decision === "approved") {
+      return {
+        recipientId: authorUserId,
+        actorId: params.reviewerUserId,
+        type: "book_approved",
+        title: "Book Approved & Published",
+        body: `Book: ${bookTitle}\nStatus: Approved\nVersion: v${versionNumber}\n\n${effectiveNotes}`,
+        link: `/dashboard/library/books/${book.id}`,
+        metadata: {
+          bookId: book.id,
+          bookTitle,
+          statusLabel: "Approved",
+          adminNotes: effectiveNotes,
+          flaggedIssues: [],
+          submissionId,
+          versionNumber,
+          ctaLabel: "View Book",
+        },
+        isRead: false,
+      };
+    }
+
+    return {
+      recipientId: authorUserId,
+      actorId: params.reviewerUserId,
+      type: "book_rejected",
+      title: "Book Submission Rejected",
+      body: `Book: ${bookTitle}\nStatus: Rejected\n\nAdmin Notes:\n${bulletedNotes}`,
+      link: `/dashboard/library/books/${book.id}`,
+      metadata: {
+        bookId: book.id,
+        bookTitle,
+        statusLabel: "Rejected",
+        adminNotes: effectiveNotes,
+        flaggedIssues,
+        submissionId,
+        versionNumber,
+        ctaLabel: "View Book",
+      },
+      isRead: false,
+    };
+  };
+
+  let reviewResult: unknown = null;
+  let versionNumber = 1;
+
   if (usedWorkflowFallback) {
+    // 1. Update real book review_status in Hasura
     await executeGraphQL(UPDATE_BOOK_REVIEW_STATUS, {
       id: book.id,
       review_status: bookReviewStatus,
     });
-    return {
-      review: null,
-      bookStatus: bookReviewStatus,
+
+    // 2. Ensure v1 snapshot & save immutable review cycle in durable local store
+    const latestSub = await ensureStoreInitialSubmission({
+      bookId: book.id,
+      submittedByUserId: authorUserId ?? params.reviewerUserId,
+      status: mapRawBookStatusToSubmissionStatus(book.review_status),
+      authorNotes: "Initial submission snapshot",
+      bookSnapshot: buildBookSnapshotFromRaw(book),
+      chaptersSnapshot: (book.Bookchapters ?? []).map(mapRawChapter),
+    });
+
+    const reviewerName = await getReviewerDisplayName(params.reviewerUserId);
+    reviewResult = await saveStoreAdminReview({
+      bookId: book.id,
+      submissionId: latestSub.id,
       submissionStatus,
-      versionNumber: 1,
-    };
+      versionNumber: latestSub.versionNumber,
+      reviewerUserId: params.reviewerUserId,
+      reviewerName,
+      decision: params.decision,
+      adminNotes: effectiveNotes,
+      flaggedIssues,
+    });
+    versionNumber = latestSub.versionNumber;
+
+    // 3. Save dashboard notification for Author
+    const notif = buildAuthorNotification(latestSub.id, latestSub.versionNumber);
+    if (notif) {
+      await appendStoreNotifications([notif]);
+    }
+  } else {
+    const latestSubmission = await ensureInitialSubmissionForBook(
+      book,
+      params.reviewerUserId
+    );
+    versionNumber = latestSubmission.version_number;
+
+    const existingReviews = book.review_cycles ?? [];
+    const nextReviewNumber =
+      existingReviews.length > 0
+        ? Math.max(...existingReviews.map((r) => r.review_number)) + 1
+        : 1;
+
+    const notif = buildAuthorNotification(
+      latestSubmission.id,
+      latestSubmission.version_number
+    );
+    const notifications: Record<string, unknown>[] = notif
+      ? [
+          {
+            recipient_id: notif.recipientId,
+            actor_id: notif.actorId,
+            type: notif.type,
+            title: notif.title,
+            body: notif.body,
+            link: notif.link,
+            metadata: notif.metadata,
+            is_read: false,
+          },
+        ]
+      : [];
+
+    const now = new Date().toISOString();
+    const txResult = await executeGraphQL<{
+      insert_libaray_book_review_cycles_one: RawReviewCycle;
+    }>(SUBMIT_ADMIN_REVIEW_TX, {
+      bookId: book.id,
+      bookReviewStatus,
+      submissionId: latestSubmission.id,
+      submissionStatus,
+      now,
+      reviewCycle: {
+        book_id: book.id,
+        submission_id: latestSubmission.id,
+        review_number: nextReviewNumber,
+        version_number: latestSubmission.version_number,
+        reviewer_user_id: params.reviewerUserId,
+        decision: params.decision,
+        admin_notes: effectiveNotes,
+        flagged_issues: flaggedIssues,
+      },
+      notifications,
+    });
+    reviewResult = txResult.insert_libaray_book_review_cycles_one;
   }
 
-  const latestSubmission = await ensureInitialSubmissionForBook(
-    book,
-    params.reviewerUserId
-  );
-
-  const existingReviews = book.review_cycles ?? [];
-  const nextReviewNumber =
-    existingReviews.length > 0
-      ? Math.max(...existingReviews.map((r) => r.review_number)) + 1
-      : 1;
-
-  const notifications: Record<string, unknown>[] = [];
-  const authorUserId = getRawBookAuthor(book)?.user_id;
-
-  if (authorUserId) {
-    if (params.decision === "changes_requested") {
-      notifications.push({
-        recipient_id: authorUserId,
-        actor_id: params.reviewerUserId,
-        type: "book_revision_required",
-        title: "Book Revision Required",
-        body: `Your book "${book.title.trim()}" needs some changes.\nClick to review the admin notes.`,
-        link: `/dashboard/library/books/${book.id}`,
-        metadata: {
+  // Send Email notification even when Author is offline (unless explicitly disabled)
+  let emailSent = false;
+  let emailReason: string | undefined;
+  if (params.sendEmail !== false && authorUserId) {
+    const authorEmail = await getAuthorEmailByUserId(authorUserId);
+    if (authorEmail) {
+      try {
+        const mailRes = await sendBookReviewEmail({
+          toEmail: authorEmail,
+          authorName,
           bookId: book.id,
-          submissionId: latestSubmission.id,
-          versionNumber: latestSubmission.version_number,
-          ctaLabel: "View Book",
-        },
-        is_read: false,
-      });
-    } else if (params.decision === "approved") {
-      notifications.push({
-        recipient_id: authorUserId,
-        actor_id: params.reviewerUserId,
-        type: "book_approved",
-        title: "Book Approved & Published",
-        body: `Your book "${book.title.trim()}" (v${latestSubmission.version_number}) has been approved and published.`,
-        link: `/dashboard/library/books/${book.id}`,
-        metadata: {
-          bookId: book.id,
-          submissionId: latestSubmission.id,
-          versionNumber: latestSubmission.version_number,
-          ctaLabel: "View Book",
-        },
-        is_read: false,
-      });
-    } else if (params.decision === "rejected") {
-      notifications.push({
-        recipient_id: authorUserId,
-        actor_id: params.reviewerUserId,
-        type: "book_rejected",
-        title: "Book Submission Rejected",
-        body: `Your book "${book.title.trim()}" was rejected. Reason: ${notes}`,
-        link: `/dashboard/library/books/${book.id}`,
-        metadata: {
-          bookId: book.id,
-          submissionId: latestSubmission.id,
-          versionNumber: latestSubmission.version_number,
-          ctaLabel: "View Book",
-        },
-        is_read: false,
-      });
+          bookTitle,
+          decision: params.decision,
+          adminNotes: effectiveNotes,
+          versionNumber,
+        });
+        emailSent = mailRes.sent;
+        emailReason = mailRes.reason;
+      } catch (err) {
+        console.error("Failed to send review email to author:", err);
+        emailReason = err instanceof Error ? err.message : "Email send failed";
+      }
+    } else {
+      emailReason = "Author email address not found.";
     }
   }
 
-  const now = new Date().toISOString();
-
-  const txResult = await executeGraphQL<{
-    insert_libaray_book_review_cycles_one: RawReviewCycle;
-  }>(SUBMIT_ADMIN_REVIEW_TX, {
-    bookId: book.id,
-    bookReviewStatus,
-    submissionId: latestSubmission.id,
-    submissionStatus,
-    now,
-    reviewCycle: {
-      book_id: book.id,
-      submission_id: latestSubmission.id,
-      review_number: nextReviewNumber,
-      version_number: latestSubmission.version_number,
-      reviewer_user_id: params.reviewerUserId,
-      decision: params.decision,
-      admin_notes:
-        notes ||
-        (params.decision === "approved" ? "All changes approved." : ""),
-      flagged_issues: params.flaggedIssues ?? [],
-    },
-    notifications,
-  });
-
   return {
-    review: txResult.insert_libaray_book_review_cycles_one,
+    review: reviewResult,
     bookStatus: bookReviewStatus,
     submissionStatus,
-    versionNumber: latestSubmission.version_number,
+    statusLabel,
+    versionNumber,
+    emailSent,
+    emailReason,
   };
 }
 
@@ -661,18 +927,35 @@ export async function resubmitBookByAuthor(params: {
     throw new Error("FORBIDDEN_BOOK_ACCESS");
   }
 
-  const existingSubs = book.submissions ?? [];
-  const latestSub = usedWorkflowFallback
-    ? null
-    : existingSubs.length > 0
-      ? existingSubs[0]
-      : await ensureInitialSubmissionForBook(book, params.actorUserId);
+  let latestSubVersion = 1;
+  let latestStatus: SubmissionWorkflowStatus;
 
-  const latestStatus = latestSub
-    ? mapRawBookStatusToSubmissionStatus(latestSub.status)
-    : mapRawBookStatusToSubmissionStatus(book.review_status);
+  if (usedWorkflowFallback) {
+    let storeSubs = await getStoreSubmissionsForBook(book.id);
+    if (storeSubs.length === 0) {
+      const bootstrapped = await ensureStoreInitialSubmission({
+        bookId: book.id,
+        submittedByUserId: getRawBookAuthor(book)?.user_id || params.actorUserId,
+        status: mapRawBookStatusToSubmissionStatus(book.review_status),
+        authorNotes: "Initial submission snapshot",
+        bookSnapshot: buildBookSnapshotFromRaw(book),
+        chaptersSnapshot: (book.Bookchapters ?? []).map(mapRawChapter),
+      });
+      storeSubs = [bootstrapped];
+    }
+    latestSubVersion = storeSubs[0].versionNumber;
+    latestStatus = storeSubs[0].status;
+  } else {
+    const existingSubs = book.submissions ?? [];
+    const latestSub =
+      existingSubs.length > 0
+        ? existingSubs[0]
+        : await ensureInitialSubmissionForBook(book, params.actorUserId);
+    latestSubVersion = latestSub.version_number;
+    latestStatus = mapRawBookStatusToSubmissionStatus(latestSub.status);
+  }
 
-  // Enforce Section 4: Author cannot edit/resubmit while Pending review
+  // Enforce: Author cannot edit/resubmit while Pending review
   if (latestStatus === "pending") {
     throw new Error(
       "This book is currently Pending review and cannot be edited until the admin responds."
@@ -729,7 +1012,7 @@ export async function resubmitBookByAuthor(params: {
     finalChapters.push(...(book.Bookchapters ?? []).map(mapRawChapter));
   }
 
-  const nextVersion = (latestSub?.version_number ?? 1) + 1;
+  const nextVersion = latestSubVersion + 1;
   const resolvedCategoryId = params.categoryId || book.Category_id || null;
   const resolvedCategoryName =
     res.categories.find((c) => c.id === resolvedCategoryId)?.name ||
@@ -749,17 +1032,6 @@ export async function resubmitBookByAuthor(params: {
     bookPatch.Category_id = resolvedCategoryId;
   }
 
-  if (usedWorkflowFallback) {
-    await executeGraphQL(UPDATE_BOOK_METADATA_FALLBACK, {
-      bookId: book.id,
-      bookPatch,
-    });
-    return {
-      submission: null,
-      versionNumber: nextVersion,
-    };
-  }
-
   const bookSnapshot: BookSnapshotData = {
     title,
     description: params.description.trim(),
@@ -772,20 +1044,81 @@ export async function resubmitBookByAuthor(params: {
     chapterNum: finalChapters.length || book.chapter_num || 0,
   };
 
-  // Notify all active admins / developers (Section 7 exact format)
-  const adminRes = await executeGraphQL<{
-    auth_users: { id: string }[];
-  }>(GET_ADMIN_RECIPIENTS);
+  const authorNotes = params.authorNotes?.trim() || null;
+  const authorName = getRawBookAuthor(book)?.name?.trim() || "Author";
+  const admins = await getAdminRecipientAccounts();
 
-  const notifications = (adminRes.auth_users ?? []).map((admin) => ({
+  if (usedWorkflowFallback) {
+    await executeGraphQL(UPDATE_BOOK_METADATA_FALLBACK, {
+      bookId: book.id,
+      bookPatch,
+    });
+
+    const newSubmission = await saveStoreAuthorResubmission({
+      bookId: book.id,
+      versionNumber: nextVersion,
+      submittedByUserId: params.actorUserId,
+      authorNotes,
+      bookSnapshot,
+      chaptersSnapshot: finalChapters,
+    });
+
+    if (admins.length > 0) {
+      await appendStoreNotifications(
+        admins.map((admin) => ({
+          recipientId: admin.id,
+          actorId: params.actorUserId,
+          type: "book_resubmitted",
+          title: "Book Resubmitted",
+          body: `Book: ${title}\nAuthor: ${authorName}\nStatus: Pending Review\nVersion: v${nextVersion}${authorNotes ? `\nAuthor Note: ${authorNotes}` : ""}`,
+          link: `/dashboard/library/reviews/${book.id}`,
+          metadata: {
+            bookId: book.id,
+            bookTitle: title,
+            statusLabel: "Pending Review",
+            submissionId: newSubmission.id,
+            versionNumber: nextVersion,
+            ctaLabel: "Review Book",
+          },
+          isRead: false,
+        }))
+      );
+    }
+
+    const adminEmails = admins
+      .map((a) => a.email)
+      .filter((e): e is string => Boolean(e));
+    if (adminEmails.length > 0) {
+      sendAdminSubmissionEmail({
+        toEmails: adminEmails,
+        bookId: book.id,
+        bookTitle: title,
+        authorName,
+        versionNumber: nextVersion,
+        isResubmission: true,
+        authorNotes,
+      }).catch((err) => {
+        console.error("Failed to email admins on resubmission:", err);
+      });
+    }
+
+    return {
+      submission: newSubmission,
+      versionNumber: nextVersion,
+    };
+  }
+
+  const notifications = admins.map((admin) => ({
     recipient_id: admin.id,
     actor_id: params.actorUserId,
     type: "book_resubmitted",
     title: "Book Resubmitted",
-    body: `The author has resubmitted "${title}".\nVersion: ${nextVersion}`,
+    body: `Book: ${title}\nAuthor: ${authorName}\nStatus: Pending Review\nVersion: v${nextVersion}${authorNotes ? `\nAuthor Note: ${authorNotes}` : ""}`,
     link: `/dashboard/library/reviews/${book.id}`,
     metadata: {
       bookId: book.id,
+      bookTitle: title,
+      statusLabel: "Pending Review",
       versionNumber: nextVersion,
       ctaLabel: "Review Book",
     },
@@ -807,12 +1140,29 @@ export async function resubmitBookByAuthor(params: {
       version_number: nextVersion,
       status: "pending",
       submitted_by_user_id: params.actorUserId,
-      author_notes: params.authorNotes?.trim() || null,
+      author_notes: authorNotes,
       book_snapshot: bookSnapshot,
       chapters_snapshot: finalChapters,
     },
     notifications,
   });
+
+  const adminEmails = admins
+    .map((a) => a.email)
+    .filter((e): e is string => Boolean(e));
+  if (adminEmails.length > 0) {
+    sendAdminSubmissionEmail({
+      toEmails: adminEmails,
+      bookId: book.id,
+      bookTitle: title,
+      authorName,
+      versionNumber: nextVersion,
+      isResubmission: true,
+      authorNotes,
+    }).catch((err) => {
+      console.error("Failed to email admins on resubmission:", err);
+    });
+  }
 
   return {
     submission: txResult.insert_libaray_book_submissions_one,
@@ -854,20 +1204,60 @@ export async function getAdminReviewQueue(): Promise<{
   };
 
   let res: QueueQueryResult;
+  let usedWorkflowFallback = false;
   try {
     res = await executeGraphQL<QueueQueryResult>(GET_ADMIN_REVIEW_QUEUE_BOOKS);
   } catch (err) {
     if (!isMissingWorkflowSchemaError(err)) throw err;
+    usedWorkflowFallback = true;
     res = await executeGraphQL<QueueQueryResult>(
       GET_ADMIN_REVIEW_QUEUE_BOOKS_FALLBACK
     );
   }
 
+  const storeState = usedWorkflowFallback
+    ? await getAllStoreWorkflowState()
+    : null;
+
   const resubmitted: AdminQueueBookItem[] = [];
   const awaitingRevision: AdminQueueBookItem[] = [];
+  const seenBookIds = new Set<string>();
 
   for (const b of res.libaray_Book ?? []) {
-    const subs = b.submissions ?? [];
+    seenBookIds.add(b.id);
+    const storeSubs = storeState
+      ? storeState.submissions
+          .filter((s) => s.bookId === b.id)
+          .sort((x, y) => y.versionNumber - x.versionNumber)
+      : [];
+    const storeReviews = storeState
+      ? storeState.reviewCycles
+          .filter((r) => r.bookId === b.id)
+          .sort((x, y) => y.reviewNumber - x.reviewNumber)
+      : [];
+
+    const subs = usedWorkflowFallback
+      ? storeSubs.map((s) => ({
+          id: s.id,
+          version_number: s.versionNumber,
+          status: s.status,
+          author_notes: s.authorNotes,
+          submitted_at: s.submittedAt,
+          updated_at: s.updatedAt,
+        }))
+      : (b.submissions ?? []);
+    const reviews = usedWorkflowFallback
+      ? storeReviews.map((r) => ({
+          id: r.id,
+          submission_id: r.submissionId,
+          review_number: r.reviewNumber,
+          version_number: r.versionNumber,
+          decision: r.decision,
+          admin_notes: r.adminNotes,
+          created_at: r.createdAt,
+        }))
+      : (b.review_cycles ?? []);
+
     const bucket = computeWorkflowBucket(subs, b.review_status);
 
     if (bucket !== "resubmitted" && bucket !== "awaiting_revision") {
@@ -877,7 +1267,7 @@ export async function getAdminReviewQueue(): Promise<{
     const latestNonDraft = subs.find(
       (s) => mapRawBookStatusToSubmissionStatus(s.status) !== "draft"
     );
-    const latestReview = (b.review_cycles ?? [])[0] ?? null;
+    const latestReview = reviews[0] ?? null;
     const categoryName =
       Array.isArray(b.book_category) && b.book_category[0]?.name
         ? b.book_category[0].name.trim()
@@ -910,13 +1300,67 @@ export async function getAdminReviewQueue(): Promise<{
             latestReview?.created_at ?? latestNonDraft?.updated_at ?? null
           )
           : null,
-      reviewCount: (b.review_cycles ?? []).length,
+      reviewCount: reviews.length,
     };
 
     if (bucket === "resubmitted") {
       resubmitted.push(item);
     } else {
       awaitingRevision.push(item);
+    }
+  }
+
+  // In fallback mode, also include resubmitted books that are now `pending_review`
+  // (since GET_ADMIN_REVIEW_QUEUE_BOOKS_FALLBACK only queries `edit_requested`/`changes_requested`).
+  if (usedWorkflowFallback && storeState) {
+    const storeBookIds = Array.from(
+      new Set(storeState.submissions.map((s) => s.bookId))
+    ).filter((id) => !seenBookIds.has(id));
+
+    for (const bookId of storeBookIds) {
+      const subs = storeState.submissions
+        .filter((s) => s.bookId === bookId)
+        .sort((x, y) => y.versionNumber - x.versionNumber);
+      const bucket = computeWorkflowBucket(subs, "pending_review");
+      if (bucket !== "resubmitted" && bucket !== "awaiting_revision") continue;
+
+      const latest = subs[0];
+      const reviews = storeState.reviewCycles
+        .filter((r) => r.bookId === bookId)
+        .sort((x, y) => y.reviewNumber - x.reviewNumber);
+      const latestReview = reviews[0] ?? null;
+
+      const item: AdminQueueBookItem = {
+        bookId,
+        title: latest.bookSnapshot.title || "Untitled Book",
+        coverImage: latest.bookSnapshot.coverImage || undefined,
+        authorName: "Author",
+        authorId: null,
+        categoryName: latest.bookSnapshot.categoryName || "عام",
+        versionNumber: latest.versionNumber,
+        bucket,
+        statusLabel:
+          bucket === "resubmitted" ? "Resubmitted" : "Awaiting Revision",
+        latestSubmissionId: latest.id,
+        submittedAt: latest.submittedAt,
+        updatedAt: latest.updatedAt,
+        authorNotes: latest.authorNotes,
+        latestAdminNotes: latestReview?.adminNotes ?? null,
+        notesSentAt: latestReview?.createdAt ?? null,
+        waitingDuration:
+          bucket === "awaiting_revision"
+            ? formatWaitingDuration(
+                latestReview?.createdAt ?? latest.updatedAt ?? null
+              )
+            : null,
+        reviewCount: reviews.length,
+      };
+
+      if (bucket === "resubmitted") {
+        resubmitted.push(item);
+      } else {
+        awaitingRevision.push(item);
+      }
     }
   }
 
@@ -950,9 +1394,8 @@ export async function getUserDashboardNotifications(
       limit,
     });
   } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err ?? "");
-    if (/not found in type/i.test(msg) && /libaray_notifications/i.test(msg)) {
-      return { notifications: [], unreadCount: 0 };
+    if (isMissingNotificationsSchemaError(err)) {
+      return getStoreUserNotifications(userId, limit);
     }
     throw err;
   }
@@ -972,22 +1415,42 @@ export async function getUserDashboardNotifications(
     createdAt: n.created_at,
   }));
 
-  const unreadCount = notifications.filter((n) => !n.isRead).length;
-  return { notifications, unreadCount };
+  // Include any store-backed notifications (e.g. new submission notifications)
+  const storeRes = await getStoreUserNotifications(userId, limit);
+  const existingIds = new Set(notifications.map((n) => n.id));
+  const merged = [
+    ...notifications,
+    ...storeRes.notifications.filter((n) => !existingIds.has(n.id)),
+  ]
+    .sort(
+      (a, b) =>
+        new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+    )
+    .slice(0, limit);
+
+  const unreadCount = merged.filter((n) => !n.isRead).length;
+  return { notifications: merged, unreadCount };
 }
 
 export async function markDashboardNotificationsRead(
   userId: string,
   ids?: string[]
 ) {
-  if (ids && ids.length > 0) {
-    await executeGraphQL(MARK_NOTIFICATIONS_READ, {
-      recipientId: userId,
-      ids,
-    });
-  } else {
-    await executeGraphQL(MARK_ALL_NOTIFICATIONS_READ, {
-      recipientId: userId,
-    });
+  await markStoreNotificationsRead(userId, ids);
+  try {
+    if (ids && ids.length > 0) {
+      await executeGraphQL(MARK_NOTIFICATIONS_READ, {
+        recipientId: userId,
+        ids,
+      });
+    } else {
+      await executeGraphQL(MARK_ALL_NOTIFICATIONS_READ, {
+        recipientId: userId,
+      });
+    }
+  } catch (err) {
+    if (!isMissingNotificationsSchemaError(err)) {
+      throw err;
+    }
   }
 }

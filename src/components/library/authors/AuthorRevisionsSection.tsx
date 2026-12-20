@@ -179,29 +179,80 @@ export function AuthorRevisionsSection({
                     <FiBookOpen className="h-4 w-4" />
                   </span>
                   <div className="min-w-0 space-y-1">
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2 flex-wrap">
                       <span className="text-xs font-bold text-[#111111]">
                         {notif.title}
                       </span>
+                      {notif.metadata?.statusLabel && (
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[10px] font-bold border ${
+                            notif.metadata.statusLabel === "Changes Requested"
+                              ? "bg-blue-50 text-blue-700 border-blue-200"
+                              : notif.metadata.statusLabel === "Approved"
+                                ? "bg-[#EAFBF1] text-[#065F46] border-[#A7F3D0]"
+                                : notif.metadata.statusLabel === "Rejected"
+                                  ? "bg-red-50 text-red-700 border-red-200"
+                                  : "bg-[#FFF3EE] text-[#E8785A] border-[#FCD9CE]"
+                          }`}
+                        >
+                          {notif.metadata.statusLabel}
+                        </span>
+                      )}
                       {!notif.isRead && (
                         <span className="h-2 w-2 rounded-full bg-[#E8785A]" />
                       )}
                     </div>
-                    <p className="whitespace-pre-line text-xs text-[#4B5563]">
-                      {notif.body}
-                    </p>
+                    {notif.metadata?.bookTitle && (
+                      <p className="text-xs font-semibold text-[#111111]">
+                        Book: {notif.metadata.bookTitle}
+                      </p>
+                    )}
+                    {notif.metadata?.adminNotes ? (
+                      <div className="text-xs text-[#4B5563] space-y-0.5">
+                        <span className="font-semibold text-[#374151] block">
+                          Admin Notes:
+                        </span>
+                        <ul className="list-disc pl-4 space-y-0.5">
+                          {notif.metadata.adminNotes
+                            .split(/\r?\n/)
+                            .map((l) => l.trim().replace(/^[-•]\s*/, ""))
+                            .filter(Boolean)
+                            .map((line, idx) => (
+                              <li key={idx}>{line}</li>
+                            ))}
+                        </ul>
+                      </div>
+                    ) : (
+                      <p className="whitespace-pre-line text-xs text-[#4B5563]">
+                        {notif.body}
+                      </p>
+                    )}
                     <span className="block font-mono text-[10px] text-[#9CA3AF]">
                       {formatNotifDate(notif.createdAt)}
                     </span>
                   </div>
                 </div>
 
-                {notif.link && (
-                  <span className="inline-flex items-center gap-1 self-start sm:self-center shrink-0 rounded-lg border border-[#E5E7EB] bg-white px-3 py-1.5 text-[11px] font-bold text-[#006A61]">
-                    <span>{notif.metadata?.ctaLabel || "View Book"}</span>
-                    <FiArrowRight className="h-3 w-3" />
-                  </span>
-                )}
+                <div className="flex items-center gap-2 self-start sm:self-center shrink-0">
+                  {notif.link && (
+                    <span className="inline-flex items-center gap-1 rounded-lg border border-[#E5E7EB] bg-white px-3 py-1.5 text-[11px] font-bold text-[#006A61]">
+                      <span>{notif.metadata?.ctaLabel || "View Book"}</span>
+                      <FiArrowRight className="h-3 w-3" />
+                    </span>
+                  )}
+                  {notif.metadata?.secondaryLink && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        router.push(notif.metadata.secondaryLink!);
+                      }}
+                      className="inline-flex items-center gap-1 rounded-lg bg-[#E8785A] px-3 py-1.5 text-[11px] font-bold text-white hover:bg-[#D96948] transition-colors cursor-pointer"
+                    >
+                      <span>{notif.metadata.secondaryCtaLabel || "Edit & Resubmit"}</span>
+                    </button>
+                  )}
+                </div>
               </div>
             ))}
           </div>

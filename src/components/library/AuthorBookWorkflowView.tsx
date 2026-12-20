@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useEffect, useState, useCallback } from "react";
+import React, { useEffect, useState, useCallback, useRef } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import {
   FiArrowLeft,
   FiAlertCircle,
@@ -17,6 +18,7 @@ import {
   FiLoader,
   FiFileText,
   FiLayers,
+  FiUploadCloud,
 } from "react-icons/fi";
 import type {
   BookWorkflowDetails,
@@ -77,6 +79,10 @@ function StatusBadge({ status }: { status: SubmissionWorkflowStatus | string }) 
 }
 
 export function AuthorBookWorkflowView({ bookId }: { bookId: string }) {
+  const searchParams = useSearchParams();
+  const autoOpenedEditRef = useRef(false);
+  const manuscriptFileInputRef = useRef<HTMLInputElement>(null);
+
   const [data, setData] = useState<BookWorkflowDetails | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -90,6 +96,7 @@ export function AuthorBookWorkflowView({ bookId }: { bookId: string }) {
   const [draftCoverImage, setDraftCoverImage] = useState("");
   const [draftAuthorNotes, setDraftAuthorNotes] = useState("");
   const [draftChapters, setDraftChapters] = useState<ChapterSnapshotItem[]>([]);
+  const [replacementFile, setReplacementFile] = useState<File | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [feedback, setFeedback] = useState<{
     type: "success" | "error" | "info";
@@ -130,6 +137,29 @@ export function AuthorBookWorkflowView({ bookId }: { bookId: string }) {
   useEffect(() => {
     loadWorkflow();
   }, [loadWorkflow]);
+
+  // Auto-open Edit & Resubmit when navigated via ?edit=1 from Dashboard Notification or Email
+  useEffect(() => {
+    if (
+      !autoOpenedEditRef.current &&
+      data &&
+      data.canAuthorEdit &&
+      searchParams?.get("edit") === "1"
+    ) {
+      autoOpenedEditRef.current = true;
+      setDraftTitle(data.book.title);
+      setDraftDescription(data.book.description);
+      setDraftCategoryId(data.book.categoryId ?? "");
+      setDraftCoverImage(data.book.coverImage ?? "");
+      setDraftAuthorNotes("");
+      setDraftChapters(
+        data.liveChapters.length > 0
+          ? data.liveChapters
+          : [{ chapter_num: 1, title: "Chapter 1", paragraphs: [""] }]
+      );
+      setIsEditing(true);
+    }
+  }, [data, searchParams]);
 
   const startEditMode = () => {
     if (!data || !data.canAuthorEdit) return;
@@ -201,21 +231,43 @@ export function AuthorBookWorkflowView({ bookId }: { bookId: string }) {
 
     try {
       setSubmitting(true);
-      const res = await fetch(
-        `/api/library/books/${encodeURIComponent(bookId)}/resubmit`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            title: draftTitle.trim(),
-            description: draftDescription.trim(),
-            categoryId: draftCategoryId || null,
-            coverImage: draftCoverImage.trim() || null,
-            authorNotes: draftAuthorNotes.trim(),
-            chapters: draftChapters,
-          }),
+      let res: Response;
+
+      if (replacementFile) {
+        const formData = new FormData();
+        formData.append("title", draftTitle.trim());
+        formData.append("description", draftDescription.trim());
+        if (draftCategoryId) formData.append("categoryId", draftCategoryId);
+        if (draftCoverImage.trim()) {
+          formData.append("coverImage", draftCoverImage.trim());
         }
-      );
+        formData.append("authorNotes", draftAuthorNotes.trim());
+        formData.append("manuscript", replacementFile);
+
+        res = await fetch(
+          `/api/library/books/${encodeURIComponent(bookId)}/resubmit`,
+          {
+            method: "POST",
+            body: formData,
+          }
+        );
+      } else {
+        res = await fetch(
+          `/api/library/books/${encodeURIComponent(bookId)}/resubmit`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              title: draftTitle.trim(),
+              description: draftDescription.trim(),
+              categoryId: draftCategoryId || null,
+              coverImage: draftCoverImage.trim() || null,
+              authorNotes: draftAuthorNotes.trim(),
+              chapters: draftChapters,
+            }),
+          }
+        );
+      }
 
       const json = await res.json().catch(() => ({}));
       if (!res.ok) {
@@ -228,6 +280,7 @@ export function AuthorBookWorkflowView({ bookId }: { bookId: string }) {
         // Ignore
       }
 
+      setReplacementFile(null);
       setIsEditing(false);
       setSelectedVersion(json.versionNumber ?? null);
       flash(
@@ -382,9 +435,28 @@ export function AuthorBookWorkflowView({ bookId }: { bookId: string }) {
               </div>
             )}
 
-            <p className="whitespace-pre-line text-xs sm:text-sm leading-relaxed text-blue-950">
-              {latestReview.adminNotes}
-            </p>
+            <ul className="list-disc pl-5 space-y-1 text-xs sm:text-sm leading-relaxed text-blue-950">
+              {latestReview.adminNotes
+                .split(/\r?\n/)
+                .map((l) => l.trim().replace(/^[-•]\s*/, ""))
+                .filter(Boolean)
+                .map((line, idx) => (
+                  <li key={idx}>{line}</li>
+                ))}
+            </ul>
+
+            {data.canAuthorEdit && !isEditing && (
+              <div className="pt-1">
+                <button
+                  type="button"
+                  onClick={startEditMode}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#E8785A] px-4 py-2 text-xs font-bold text-white shadow-xs hover:bg-[#D96948] transition-colors cursor-pointer"
+                >
+                  <FiEdit2 className="h-3.5 w-3.5" />
+                  <span>Edit &amp; Resubmit</span>
+                </button>
+              </div>
+            )}
           </section>
         )}
 
@@ -470,6 +542,57 @@ export function AuthorBookWorkflowView({ bookId }: { bookId: string }) {
               placeholder="https://..."
               className="w-full rounded-xl border border-[#D1D5DB] px-3.5 py-2.5 text-xs sm:text-sm outline-none focus:border-[#E8785A]"
             />
+          </div>
+
+          {/* Optional: Upload Replacement Manuscript File */}
+          <div className="rounded-xl border border-dashed border-[#CBD5E1] bg-[#FAF8F5] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="space-y-0.5">
+              <p className="text-xs font-bold text-[#111111] flex items-center gap-1.5">
+                <FiUploadCloud className="h-4 w-4 text-[#E8785A]" />
+                <span>Upload Updated Manuscript File (Optional)</span>
+              </p>
+              <p className="text-[11px] text-[#6B7280]">
+                Upload a new PDF, DOCX, EPUB, TXT, or MD file to replace all chapters automatically, or edit chapters manually below.
+              </p>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <input
+                ref={manuscriptFileInputRef}
+                type="file"
+                accept=".pdf,.docx,.epub,.txt,.md"
+                onChange={(e) => {
+                  const file = e.target.files?.[0] ?? null;
+                  setReplacementFile(file);
+                }}
+                className="hidden"
+              />
+              {replacementFile ? (
+                <div className="inline-flex items-center gap-2 rounded-lg border border-[#A7F3D0] bg-[#EAFBF1] px-3 py-1.5 text-xs font-semibold text-[#065F46]">
+                  <span className="max-w-[160px] truncate">{replacementFile.name}</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setReplacementFile(null);
+                      if (manuscriptFileInputRef.current) {
+                        manuscriptFileInputRef.current.value = "";
+                      }
+                    }}
+                    className="hover:text-red-600 cursor-pointer"
+                    aria-label="Remove file"
+                  >
+                    <FiX className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => manuscriptFileInputRef.current?.click()}
+                  className="rounded-lg border border-[#D1D5DB] bg-white px-3 py-1.5 text-xs font-semibold text-[#374151] hover:border-[#E8785A] hover:text-[#E8785A] cursor-pointer"
+                >
+                  Choose File
+                </button>
+              )}
+            </div>
           </div>
 
           {/* Chapters Editor */}

@@ -4,7 +4,7 @@ import React, { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useLibrary } from "@/features/library/context";
 import { LibraryModalShell } from "./LibraryModalShell";
-import { FiArrowRight } from "react-icons/fi";
+import { FiArrowRight, FiLoader } from "react-icons/fi";
 
 export function ReviewBookModal() {
   const router = useRouter();
@@ -14,13 +14,72 @@ export function ReviewBookModal() {
     approveBook,
     rejectBook,
     requestChangesForBook,
+    showToast,
   } = useLibrary();
 
   const [reviewNote, setReviewNote] = useState("");
+  const [submitting, setSubmitting] = useState(false);
 
   if (activeModal?.type !== "reviewBook") return null;
 
   const { book } = activeModal;
+
+  const submitDecision = async (
+    decision: "approved" | "rejected" | "changes_requested"
+  ) => {
+    const trimmed = reviewNote.trim();
+    if (
+      (decision === "changes_requested" || decision === "rejected") &&
+      !trimmed
+    ) {
+      showToast(
+        "error",
+        decision === "rejected"
+          ? "Please provide a reason before rejecting this book."
+          : "Please enter revision notes before requesting changes."
+      );
+      return;
+    }
+
+    try {
+      setSubmitting(true);
+      const res = await fetch(
+        `/api/library/books/${encodeURIComponent(book.id)}/review`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            decision,
+            adminNotes:
+              trimmed ||
+              (decision === "approved" ? "All changes approved." : ""),
+            flaggedIssues: [],
+            sendEmail: true,
+          }),
+        }
+      );
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(json.message || "Failed to submit review decision.");
+      }
+
+      if (decision === "approved") {
+        await approveBook(book);
+      } else if (decision === "rejected") {
+        await rejectBook(book);
+      } else {
+        await requestChangesForBook(book, trimmed);
+      }
+      setReviewNote("");
+    } catch (err) {
+      showToast(
+        "error",
+        err instanceof Error ? err.message : "Failed to submit review decision."
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
   return (
     <LibraryModalShell
@@ -33,35 +92,40 @@ export function ReviewBookModal() {
         <>
           <button
             type="button"
+            disabled={submitting}
             onClick={() => {
               closeModal();
               router.push(`/dashboard/library/reviews/${book.id}`);
             }}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-purple-50 hover:bg-purple-100 text-purple-700 text-xs font-bold transition-colors cursor-pointer mr-auto"
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-purple-50 hover:bg-purple-100 text-purple-700 text-xs font-bold transition-colors cursor-pointer mr-auto disabled:opacity-50"
           >
             <span>Open Reader</span>
             <FiArrowRight className="w-3.5 h-3.5" />
           </button>
           <button
             type="button"
-            onClick={() => rejectBook(book)}
-            className="px-4 py-2 rounded-xl border border-red-200 bg-red-50 hover:bg-red-100 text-red-700 text-xs font-bold transition-colors cursor-pointer"
+            disabled={submitting}
+            onClick={() => submitDecision("rejected")}
+            className="px-4 py-2 rounded-xl border border-red-200 bg-red-50 hover:bg-red-100 text-red-700 text-xs font-bold transition-colors cursor-pointer disabled:opacity-50"
           >
             Reject
           </button>
           <button
             type="button"
-            onClick={() => requestChangesForBook(book, reviewNote)}
-            className="px-4 py-2 rounded-xl border border-[#E5E7EB] bg-white hover:bg-slate-50 text-[#374151] text-xs font-bold transition-colors cursor-pointer"
+            disabled={submitting}
+            onClick={() => submitDecision("changes_requested")}
+            className="px-4 py-2 rounded-xl border border-[#E5E7EB] bg-white hover:bg-slate-50 text-[#374151] text-xs font-bold transition-colors cursor-pointer disabled:opacity-50"
           >
             Request Changes
           </button>
           <button
             type="button"
-            onClick={() => approveBook(book)}
-            className="px-4 py-2 rounded-xl bg-[#E8785A] hover:bg-[#D96948] text-white text-xs font-bold transition-colors shadow-xs cursor-pointer"
+            disabled={submitting}
+            onClick={() => submitDecision("approved")}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#E8785A] hover:bg-[#D96948] text-white text-xs font-bold transition-colors shadow-xs cursor-pointer disabled:opacity-50"
           >
-            Approve &amp; Publish
+            {submitting && <FiLoader className="w-3.5 h-3.5 animate-spin" />}
+            <span>Approve &amp; Publish</span>
           </button>
         </>
       }

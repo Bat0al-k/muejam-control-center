@@ -184,6 +184,7 @@ export function EditorialReviewView({ initialReview }: EditorialReviewViewProps)
             adminNotes:
               revisionDirectives.trim() || "All changes are approved.",
             flaggedIssues: [],
+            sendEmail: notifyAuthor,
           }),
         }
       );
@@ -238,6 +239,7 @@ export function EditorialReviewView({ initialReview }: EditorialReviewViewProps)
             decision: "rejected",
             adminNotes: reason,
             flaggedIssues,
+            sendEmail: notifyAuthor,
           }),
         }
       );
@@ -296,6 +298,7 @@ export function EditorialReviewView({ initialReview }: EditorialReviewViewProps)
             decision: "changes_requested",
             adminNotes: notes,
             flaggedIssues,
+            sendEmail: notifyAuthor,
           }),
         }
       );
@@ -309,7 +312,9 @@ export function EditorialReviewView({ initialReview }: EditorialReviewViewProps)
       setFlaggedIssues([]);
       showToast(
         "info",
-        `Change request saved and notification sent to ${review.author.name}.`
+        json.emailSent
+          ? `Change request saved. Dashboard notification & email sent to ${review.author.name}.`
+          : `Change request saved and dashboard notification sent to ${review.author.name}.`
       );
       await loadWorkflow();
     } catch (err) {
