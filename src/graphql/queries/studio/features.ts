@@ -21,8 +21,8 @@
 
 // export const GET_STUDIO_FEATURE_UTILIZATION = `
 //     query GetStudioFeatureUtilization(
-//         $startDate: timestamptz!
-//         $endDate: timestamptz!
+//         $startDate: timestamp!
+//         $endDate: timestamp!
 //     ) {
 //         Voice_Studio_ai_usage(
 //         where: {

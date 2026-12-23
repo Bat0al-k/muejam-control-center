@@ -129,7 +129,8 @@ export async function POST(request: NextRequest) {
             {
                 id: user.id,
                 username,
-            }
+            },
+            { asSystem: true }
         );
 
         return NextResponse.json({

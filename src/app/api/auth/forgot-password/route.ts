@@ -21,7 +21,7 @@ const UPDATE_RESET_OTP = `
     mutation UpdatePasswordResetOtp(
         $id: uuid!
         $otp: String!
-        $expiresAt: timestamptz!
+        $expiresAt: timestamp!
     ) {
         update_auth_users_by_pk(
             pk_columns: { id: $id }
@@ -117,7 +117,8 @@ export async function POST(request: NextRequest) {
                         id: user.id,
                         otp: otpHash,
                         expiresAt: otpExpiresAt,
-                    }
+                    },
+                    { asSystem: true }
                 );
             }
         );

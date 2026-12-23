@@ -63,7 +63,7 @@ export async function POST(request: NextRequest) {
             await executeGraphQL(TERMINATE_USER_ALL_SESSIONS, {
                 userId: auth.userId,
                 now: nowIso,
-            }).catch(() => {});
+            }).catch(() => { });
 
             return NextResponse.json(
                 {
@@ -140,7 +140,7 @@ export async function POST(request: NextRequest) {
                     }
                     `,
                     { id: foundId, now: nowIso },
-                ).catch(() => {});
+                ).catch(() => { });
             } else {
                 const insertRes = await executeGraphQL<
                     Record<string, { id: string } | null>
@@ -205,7 +205,8 @@ export async function POST(request: NextRequest) {
             }
             `,
             { userId: auth.userId, now: nowIso, product },
-        ).catch(() => {});
+            { asSystem: true },
+        ).catch(() => { });
 
         return NextResponse.json({
             success: true,

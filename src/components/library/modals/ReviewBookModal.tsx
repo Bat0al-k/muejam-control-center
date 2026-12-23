@@ -64,11 +64,11 @@ export function ReviewBookModal() {
       }
 
       if (decision === "approved") {
-        await approveBook(book);
+        await approveBook(book, { skipPersist: true });
       } else if (decision === "rejected") {
-        await rejectBook(book);
+        await rejectBook(book, { skipPersist: true });
       } else {
-        await requestChangesForBook(book, trimmed);
+        await requestChangesForBook(book, trimmed, { skipPersist: true });
       }
       setReviewNote("");
     } catch (err) {

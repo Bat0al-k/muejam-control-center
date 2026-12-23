@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
 import { executeGraphQL } from "@/graphql/client";
+import { parseUtcTimestampMs } from "@/features/auth/auth.utils";
 import {
     createPasswordResetToken,
     RESET_TOKEN_COOKIE,
@@ -24,7 +25,7 @@ const GET_USER_BY_EMAIL = `
 `;
 
 const CLEAR_OTP = `
-    mutation ClearPasswordResetOtp($id: uuid!, $otpHash: String!, $expiresAt: timestamptz!) {
+    mutation ClearPasswordResetOtp($id: uuid!, $otpHash: String!, $expiresAt: timestamp!) {
         update_auth_users_by_pk(
             pk_columns: { id: $id }
             _set: {
@@ -102,7 +103,7 @@ export async function POST(request: NextRequest) {
         }
 
         const expiresAt =
-            new Date(user.otp_hash_expires_at).getTime();
+            parseUtcTimestampMs(user.otp_hash_expires_at);
 
         if (
             Number.isNaN(expiresAt) ||
@@ -138,7 +139,8 @@ export async function POST(request: NextRequest) {
                 id: user.id,
                 otpHash: user.otp_hash,
                 expiresAt: user.otp_hash_expires_at,
-            }
+            },
+            { asSystem: true }
         );
 
         const resetToken = createPasswordResetToken(user.id);

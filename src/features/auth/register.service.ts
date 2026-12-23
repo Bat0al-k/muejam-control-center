@@ -7,6 +7,7 @@ import {
     UPDATE_PENDING_REGISTRATION_OTP,
 } from "@/graphql/queries/auth/register";
 import { generateAndSendOtp } from "./otp.service";
+import { parseUtcTimestampMs } from "./auth.utils";
 
 const REGISTRATION_EXPIRATION_MINUTES = 30;
 
@@ -394,9 +395,9 @@ export async function completeRegistration(
      * Make sure the registration has not expired.
      */
     const expiresAt =
-        new Date(
+        parseUtcTimestampMs(
             pendingRegistration.expires_at
-        ).getTime();
+        );
 
     if (
         Number.isNaN(expiresAt) ||
@@ -479,7 +480,9 @@ export async function completeRegistration(
                     disabled: false,
                     locale: "en",
                 },
-            }
+            },
+            // { asSystem: true }
+            // {}
         );
 
     const newUser =

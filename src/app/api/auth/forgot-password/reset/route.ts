@@ -144,7 +144,8 @@ export async function POST(request: NextRequest) {
             {
                 id: userId,
                 passwordHash,
-            }
+            },
+            { asSystem: true }
         );
 
         // 8. Remove the reset token

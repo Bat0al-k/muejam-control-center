@@ -61,8 +61,8 @@ export const UPDATE_PENDING_REGISTRATION_OTP = `
     mutation UpdatePendingRegistrationOtp(
         $id: uuid!
         $otpHash: String!
-        $otpExpiresAt: timestamptz!
-        $registrationExpiresAt: timestamptz!
+        $otpExpiresAt: timestamp!
+        $registrationExpiresAt: timestamp!
     ) {
         update_auth_pending_registrations_by_pk(
             pk_columns: { id: $id }

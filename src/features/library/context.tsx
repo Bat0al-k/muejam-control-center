@@ -65,9 +65,19 @@ interface LibraryContextType {
   currentPage: number;
   setCurrentPage: React.Dispatch<React.SetStateAction<number>>;
 
-  approveBook: (book: PendingBookItem) => Promise<void>;
-  rejectBook: (book: PendingBookItem) => Promise<void>;
-  requestChangesForBook: (book: PendingBookItem, note?: string) => Promise<void>;
+  approveBook: (
+    book: PendingBookItem,
+    options?: { skipPersist?: boolean }
+  ) => Promise<void>;
+  rejectBook: (
+    book: PendingBookItem,
+    options?: { skipPersist?: boolean; reason?: string }
+  ) => Promise<void>;
+  requestChangesForBook: (
+    book: PendingBookItem,
+    note?: string,
+    options?: { skipPersist?: boolean }
+  ) => Promise<void>;
   createSubmission: (payload: CreateSubmissionPayload) => Promise<boolean>;
   exportLibraryReport: (format: "csv" | "json", scope: string) => void;
 
@@ -275,7 +285,10 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     });
   }, [submissions, searchQuery, activeTab]);
 
-  const approveBook = async (book: PendingBookItem) => {
+  const approveBook = async (
+    book: PendingBookItem,
+    options?: { skipPersist?: boolean }
+  ) => {
     setPendingBooks((prev) => prev.filter((b) => b.id !== book.id));
     setSubmissions((prev) =>
       prev.map((sub) =>
@@ -295,18 +308,28 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       `"${book.title}" has been approved and indexed in the catalog.`
     );
 
+    if (options?.skipPersist) return;
+
     try {
-      await fetch("/api/library/overview", {
-        method: "PATCH",
+      await fetch(`/api/library/books/${encodeURIComponent(book.id)}/review`, {
+        method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id: book.id, status: "approved" }),
+        body: JSON.stringify({
+          decision: "approved",
+          adminNotes: "All changes approved.",
+          flaggedIssues: [],
+          sendEmail: true,
+        }),
       });
     } catch (e) {
-      console.error("Failed to persist approval status:", e);
+      console.error("Failed to persist approval review:", e);
     }
   };
 
-  const rejectBook = async (book: PendingBookItem) => {
+  const rejectBook = async (
+    book: PendingBookItem,
+    options?: { skipPersist?: boolean; reason?: string }
+  ) => {
     setPendingBooks((prev) => prev.filter((b) => b.id !== book.id));
     setSubmissions((prev) =>
       prev.map((sub) =>
@@ -323,18 +346,31 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     setActiveModal(null);
     showToast("info", `"${book.title}" was marked as policy non-compliant.`);
 
+    if (options?.skipPersist) return;
+
     try {
-      await fetch("/api/library/overview", {
-        method: "PATCH",
+      await fetch(`/api/library/books/${encodeURIComponent(book.id)}/review`, {
+        method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id: book.id, status: "rejected" }),
+        body: JSON.stringify({
+          decision: "rejected",
+          adminNotes:
+            options?.reason?.trim() ||
+            "Rejected due to editorial policy non-compliance.",
+          flaggedIssues: [],
+          sendEmail: true,
+        }),
       });
     } catch (e) {
-      console.error("Failed to persist rejection status:", e);
+      console.error("Failed to persist rejection review:", e);
     }
   };
 
-  const requestChangesForBook = async (book: PendingBookItem, note?: string) => {
+  const requestChangesForBook = async (
+    book: PendingBookItem,
+    note?: string,
+    options?: { skipPersist?: boolean }
+  ) => {
     setPendingBooks((prev) => prev.filter((b) => b.id !== book.id));
     setSubmissions((prev) =>
       prev.map((sub) =>
@@ -351,14 +387,21 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
         : `Requested editorial revisions for "${book.title}".`
     );
 
+    if (options?.skipPersist) return;
+
     try {
-      await fetch("/api/library/overview", {
-        method: "PATCH",
+      await fetch(`/api/library/books/${encodeURIComponent(book.id)}/review`, {
+        method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id: book.id, status: "edit_requested" }),
+        body: JSON.stringify({
+          decision: "changes_requested",
+          adminNotes: note?.trim() || "Editorial revisions requested.",
+          flaggedIssues: [],
+          sendEmail: true,
+        }),
       });
     } catch (e) {
-      console.error("Failed to persist changes requested status:", e);
+      console.error("Failed to persist changes requested review:", e);
     }
   };
 

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
 import { executeGraphQL } from "@/graphql/client";
+import { parseUtcTimestampMs } from "@/features/auth/auth.utils";
 
 const GET_PENDING_REGISTRATION = `
     query GetPendingRegistrationForPassword($email: citext!) {
@@ -125,9 +126,9 @@ export async function POST(request: NextRequest) {
         }
 
         const expiresAt =
-            new Date(
+            parseUtcTimestampMs(
                 pendingRegistration.expires_at
-            ).getTime();
+            );
 
         if (
             Number.isNaN(expiresAt) ||

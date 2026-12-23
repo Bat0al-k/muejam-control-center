@@ -20,7 +20,7 @@
 //     mutation UpdatePendingRegistrationOtp(
 //         $id: uuid!
 //         $otpHash: String!
-//         $otpExpiresAt: timestamptz!
+//         $otpExpiresAt: timestamp!
 //     ) {
 //         update_auth_pending_registrations_by_pk(
 //             pk_columns: { id: $id }
@@ -144,6 +144,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { executeGraphQL } from "@/graphql/client";
 import { generateAndSendOtp } from "@/features/auth/otp.service";
+import { parseUtcTimestampMs } from "@/features/auth/auth.utils";
 
 type OtpContext = "registration" | "password-reset";
 
@@ -165,7 +166,7 @@ const UPDATE_REGISTRATION_OTP = `
     mutation UpdatePendingRegistrationOtp(
         $id: uuid!
         $otpHash: String!
-        $otpExpiresAt: timestamptz!
+        $otpExpiresAt: timestamp!
     ) {
         update_auth_pending_registrations_by_pk(
             pk_columns: { id: $id }
@@ -199,7 +200,7 @@ const UPDATE_RESET_OTP = `
     mutation UpdatePasswordResetOtp(
         $id: uuid!
         $otp: String!
-        $expiresAt: timestamptz!
+        $expiresAt: timestamp!
     ) {
         update_auth_users_by_pk(
             pk_columns: { id: $id }
@@ -299,9 +300,9 @@ export async function POST(request: NextRequest) {
             }
 
             const registrationExpiresAt =
-                new Date(
+                parseUtcTimestampMs(
                     pendingRegistration.expires_at
-                ).getTime();
+                );
 
             if (
                 Number.isNaN(registrationExpiresAt) ||
@@ -374,7 +375,8 @@ export async function POST(request: NextRequest) {
                         id: user.id,
                         otp: otpHash,
                         expiresAt: otpExpiresAt,
-                    }
+                    },
+                    { asSystem: true }
                 );
             }
         );

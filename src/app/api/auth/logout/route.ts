@@ -7,10 +7,14 @@ async function terminateCurrentUserSessions() {
     try {
         const auth = await getCurrentAuth();
         if (auth?.userId) {
-            await executeGraphQL(TERMINATE_USER_ALL_SESSIONS, {
-                userId: auth.userId,
-                now: new Date().toISOString(),
-            });
+            await executeGraphQL(
+                TERMINATE_USER_ALL_SESSIONS,
+                {
+                    userId: auth.userId,
+                    now: new Date().toISOString(),
+                },
+                { asSystem: true }
+            );
         }
     } catch (err) {
         console.error("Logout session termination warning:", err);

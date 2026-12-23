@@ -36,8 +36,8 @@ export async function POST(request: NextRequest) {
             body.product === "studio" || body.product === "library"
                 ? body.product
                 : user.role === "admin"
-                ? "studio"
-                : "library";
+                    ? "studio"
+                    : "library";
 
         try {
             const activityRes = await executeGraphQL<{
@@ -70,12 +70,16 @@ export async function POST(request: NextRequest) {
                 request.headers.get("x-real-ip") ||
                 null;
 
-            await executeGraphQL(UPSERT_USER_ACTIVITY, {
-                userId: user.id,
-                product: requestedProduct,
-                accountStatus: "active",
-                now: nowIso,
-            });
+            await executeGraphQL(
+                UPSERT_USER_ACTIVITY,
+                {
+                    userId: user.id,
+                    product: requestedProduct,
+                    accountStatus: "active",
+                    now: nowIso,
+                },
+                { asSystem: true },
+            );
 
             const sessionTable =
                 requestedProduct === "library"
@@ -115,6 +119,7 @@ export async function POST(request: NextRequest) {
                     userAgent,
                     ipAddress,
                 },
+                { asSystem: true },
             );
         } catch (trackErr) {
             console.error("Login activity tracking warning:", trackErr);

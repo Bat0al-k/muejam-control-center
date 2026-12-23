@@ -32,76 +32,27 @@ export const GET_BOOK_WORKFLOW_DETAILS = /* GraphQL */ `
         content
         Create_at
       }
-      submissions(order_by: { version_number: desc }) {
+      book_submissions(order_by: { version_number: desc }) {
         id
         book_id
         version_number
         status
-        submitted_by_user_id
-        author_notes
-        book_snapshot
-        chapters_snapshot
+        submitted_by
+        content_snapshot
         submitted_at
-        updated_at
-      }
-      review_cycles(order_by: { review_number: asc }) {
-        id
-        book_id
-        submission_id
-        review_number
-        version_number
-        reviewer_user_id
-        decision
-        admin_notes
-        flagged_issues
-        created_at
-        reviewer {
+        book_reviews(order_by: { created_at: asc }) {
           id
-          display_name
-          email
+          submission_id
+          admin_id
+          decision
+          notes
+          created_at
+          admin {
+            id
+            display_name
+            email
+          }
         }
-      }
-    }
-    categories: libaray_Category {
-      id
-      name
-    }
-  }
-`;
-
-export const GET_BOOK_WORKFLOW_DETAILS_FALLBACK = /* GraphQL */ `
-  query GetBookWorkflowDetailsFallback($bookId: uuid!) {
-    libaray_Book_by_pk(id: $bookId) {
-      id
-      title
-      ISBN
-      coverImage
-      description
-      publicationDate
-      review_status
-      total_pages
-      chapter_num
-      views_count
-      Category_id
-      author_id
-      book_category {
-        id
-        name
-      }
-      Book_Author {
-        id
-        name
-        image_url
-        followers_num
-        book_num
-        user_id
-      }
-      Bookchapters(order_by: { chapter_num: asc }) {
-        id
-        chapter_num
-        title
-        content
-        Create_at
       }
     }
     categories: libaray_Category {
@@ -116,7 +67,7 @@ export const GET_ADMIN_REVIEW_QUEUE_BOOKS = /* GraphQL */ `
     libaray_Book(
       where: {
         _or: [
-          { submissions: {} }
+          { book_submissions: {} }
           { review_status: { _in: ["edit_requested", "changes_requested"] } }
         ]
       }
@@ -140,53 +91,22 @@ export const GET_ADMIN_REVIEW_QUEUE_BOOKS = /* GraphQL */ `
         id
         name
       }
-      submissions(order_by: { version_number: desc }) {
+      book_submissions(order_by: { version_number: desc }) {
         id
+        book_id
         version_number
         status
-        author_notes
+        submitted_by
+        content_snapshot
         submitted_at
-        updated_at
-      }
-      review_cycles(order_by: { review_number: desc }) {
-        id
-        submission_id
-        review_number
-        version_number
-        decision
-        admin_notes
-        flagged_issues
-        created_at
-      }
-    }
-  }
-`;
-
-export const GET_ADMIN_REVIEW_QUEUE_BOOKS_FALLBACK = /* GraphQL */ `
-  query GetAdminReviewQueueBooksFallback {
-    libaray_Book(
-      where: {
-        review_status: { _in: ["edit_requested", "changes_requested"] }
-      }
-      order_by: [{ publicationDate: desc_nulls_last }, { id: desc }]
-      limit: 200
-    ) {
-      id
-      title
-      coverImage
-      review_status
-      publicationDate
-      total_pages
-      chapter_num
-      Book_Author {
-        id
-        name
-        image_url
-        user_id
-      }
-      book_category {
-        id
-        name
+        book_reviews(order_by: { created_at: desc }) {
+          id
+          submission_id
+          admin_id
+          decision
+          notes
+          created_at
+        }
       }
     }
   }
@@ -199,12 +119,19 @@ export const INSERT_INITIAL_SUBMISSION = /* GraphQL */ `
       book_id
       version_number
       status
-      submitted_by_user_id
-      author_notes
-      book_snapshot
-      chapters_snapshot
+      submitted_by
+      content_snapshot
       submitted_at
-      updated_at
+    }
+  }
+`;
+
+export const INSERT_DASHBOARD_NOTIFICATIONS = /* GraphQL */ `
+  mutation InsertDashboardNotifications(
+    $notifications: [libaray_notifications_insert_input!]!
+  ) {
+    insert_libaray_notifications(objects: $notifications) {
+      affected_rows
     }
   }
 `;
@@ -226,16 +153,17 @@ export const GET_ADMIN_RECIPIENTS = /* GraphQL */ `
 
 /**
  * Atomic Hasura transaction for Admin Review (Request Changes / Approve / Reject):
- * Updates Book status, updates Submission status, inserts Review Cycle, and inserts Author Notification.
+ * Updates Book status, updates Submission status & snapshot timestamp,
+ * inserts Review record into `libaray.book_reviews`, and inserts Author Notification.
  */
 export const SUBMIT_ADMIN_REVIEW_TX = /* GraphQL */ `
   mutation SubmitAdminReviewTx(
     $bookId: uuid!
     $bookReviewStatus: String!
     $submissionId: uuid!
-    $submissionStatus: String!
-    $now: timestamptz!
-    $reviewCycle: libaray_book_review_cycles_insert_input!
+    $submissionStatus: libaray_book_submission_status_enum_enum!
+    $updatedContentSnapshot: jsonb!
+    $review: libaray_book_reviews_insert_input!
     $notifications: [libaray_notifications_insert_input!]!
   ) {
     update_libaray_Book_by_pk(
@@ -247,20 +175,27 @@ export const SUBMIT_ADMIN_REVIEW_TX = /* GraphQL */ `
     }
     update_libaray_book_submissions_by_pk(
       pk_columns: { id: $submissionId }
-      _set: { status: $submissionStatus, updated_at: $now }
+      _set: {
+        status: $submissionStatus
+        content_snapshot: $updatedContentSnapshot
+      }
     ) {
       id
       status
-      updated_at
+      content_snapshot
     }
-    insert_libaray_book_review_cycles_one(object: $reviewCycle) {
+    insert_libaray_book_reviews_one(object: $review) {
       id
-      review_number
-      version_number
+      submission_id
+      admin_id
       decision
-      admin_notes
-      flagged_issues
+      notes
       created_at
+      admin {
+        id
+        display_name
+        email
+      }
     }
     insert_libaray_notifications(objects: $notifications) {
       affected_rows
@@ -271,7 +206,8 @@ export const SUBMIT_ADMIN_REVIEW_TX = /* GraphQL */ `
 /**
  * Atomic Hasura transaction for Author Resubmission:
  * Updates live Book metadata & sets status to pending_review,
- * inserts a brand-new immutable Submission version, and notifies Admins.
+ * inserts a brand-new immutable Submission version into `libaray.book_submissions`,
+ * and notifies Admins in `libaray.notifications`.
  */
 export const SUBMIT_AUTHOR_RESUBMISSION_TX = /* GraphQL */ `
   mutation SubmitAuthorResubmissionTx(
@@ -292,26 +228,12 @@ export const SUBMIT_AUTHOR_RESUBMISSION_TX = /* GraphQL */ `
       book_id
       version_number
       status
-      author_notes
+      submitted_by
+      content_snapshot
       submitted_at
     }
     insert_libaray_notifications(objects: $notifications) {
       affected_rows
-    }
-  }
-`;
-
-export const UPDATE_BOOK_METADATA_FALLBACK = /* GraphQL */ `
-  mutation UpdateBookMetadataFallback(
-    $bookId: uuid!
-    $bookPatch: libaray_Book_set_input!
-  ) {
-    update_libaray_Book_by_pk(pk_columns: { id: $bookId }, _set: $bookPatch) {
-      id
-      title
-      description
-      coverImage
-      review_status
     }
   }
 `;
@@ -350,6 +272,8 @@ export const GET_USER_DASHBOARD_NOTIFICATIONS = /* GraphQL */ `
       id
       recipient_id
       actor_id
+      book_id
+      submission_id
       type
       title
       body

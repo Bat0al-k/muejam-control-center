@@ -171,6 +171,7 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { executeGraphQL } from "@/graphql/client";
+import { parseUtcTimestampMs } from "@/features/auth/auth.utils";
 import { randomUUID } from "crypto";
 import bcrypt from "bcryptjs";
 
@@ -209,7 +210,7 @@ const VERIFY_PENDING_REGISTRATION = `
     mutation VerifyPendingRegistration(
         $id: uuid!
         $otpHash: String!
-        $expiresAt: timestamptz!
+        $expiresAt: timestamp!
     ) {
         update_auth_pending_registrations_by_pk(
             pk_columns: { id: $id }
@@ -291,9 +292,9 @@ export async function POST(request: NextRequest) {
          * Registration itself has expired.
          */
         const registrationExpiresAt =
-            new Date(
+            parseUtcTimestampMs(
                 pendingRegistration.expires_at
-            ).getTime();
+            );
 
         if (
             Number.isNaN(registrationExpiresAt) ||
@@ -338,9 +339,9 @@ export async function POST(request: NextRequest) {
          * Check OTP expiration.
          */
         const otpExpiresAt =
-            new Date(
+            parseUtcTimestampMs(
                 pendingRegistration.otp_hash_expires_at
-            ).getTime();
+            );
 
         if (
             Number.isNaN(otpExpiresAt) ||

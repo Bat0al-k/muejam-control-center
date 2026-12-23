@@ -1,9 +1,33 @@
 import { assertGraphQLOperationAllowedForRole } from "@/features/auth/hasura-permissions";
 import type { UserRole } from "@/features/auth/roles";
+import { getCurrentAuth, getCurrentAuthToken } from "@/lib/server-auth";
 
 export interface ExecuteGraphQLOptions {
     role?: UserRole;
     userToken?: string | null;
+    /**
+     * Set to `true` only for internal authentication & session lifecycle mutations
+     * (login, registration, password reset, logout session cleanup, heartbeat `last_seen`).
+     */
+    asSystem?: boolean;
+}
+
+async function resolveSessionContext(): Promise<{
+    role?: UserRole;
+    userToken?: string | null;
+}> {
+    try {
+        const auth = await getCurrentAuth();
+        if (!auth) return {};
+        const userToken =
+            process.env.HASURA_ENFORCE_USER_JWT === "true"
+                ? await getCurrentAuthToken()
+                : null;
+        return { role: auth.role, userToken };
+    } catch {
+        // Called outside a Next.js request context (e.g. build/CLI)
+        return {};
+    }
 }
 
 export async function getUsers() {
@@ -42,8 +66,7 @@ export async function getUsers() {
     return data?.auth_users || [];
 }
 
-
-// _______________________ GraphQL Response _______________________ 
+// _______________________ GraphQL Response _______________________
 
 interface GraphQLResponse<T> {
     data?: T;
@@ -52,8 +75,7 @@ interface GraphQLResponse<T> {
     }>;
 }
 
-
-// _______________________ Execute GraphQL _______________________ 
+// _______________________ Execute GraphQL _______________________
 
 export async function executeGraphQL<T>(
     query: string,
@@ -71,25 +93,37 @@ export async function executeGraphQL<T>(
         throw new Error("HASURA_ADMIN_SECRET is not configured.");
     }
 
-    if (options?.role) {
-        assertGraphQLOperationAllowedForRole(options.role, query);
+    let effectiveRole = options?.role;
+    let effectiveToken = options?.userToken;
+
+    if (!options?.asSystem && !effectiveRole) {
+        const sessionCtx = await resolveSessionContext();
+        effectiveRole = sessionCtx.role;
+        if (effectiveToken === undefined) {
+            effectiveToken = sessionCtx.userToken;
+        }
+    }
+
+    if (!options?.asSystem && effectiveRole) {
+        await assertGraphQLOperationAllowedForRole(effectiveRole, query);
     }
 
     const useUserJwt =
+        !options?.asSystem &&
         process.env.HASURA_ENFORCE_USER_JWT === "true" &&
-        Boolean(options?.userToken) &&
-        Boolean(options?.role);
+        Boolean(effectiveToken) &&
+        Boolean(effectiveRole);
 
     const headers: Record<string, string> = {
         "Content-Type": "application/json",
         ...(useUserJwt
             ? {
-                Authorization: `Bearer ${options!.userToken}`,
-                "x-hasura-role": options!.role!,
-            }
+                  Authorization: `Bearer ${effectiveToken}`,
+                  "x-hasura-role": effectiveRole!,
+              }
             : {
-                "x-hasura-admin-secret": adminSecret,
-            }),
+                  "x-hasura-admin-secret": adminSecret,
+              }),
     };
 
     const response = await fetch(url, {

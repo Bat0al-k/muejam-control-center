@@ -195,20 +195,23 @@ export function EditorialReviewView({ initialReview }: EditorialReviewViewProps)
 
       setReview((prev) => ({ ...prev, status: "Approved" }));
       setRevisionDirectives("");
-      approveBook({
-        id: review.id,
-        category: review.category,
-        timeAgo: "Just now",
-        title: review.bookTitle,
-        author: review.author.name,
-        pages: review.pageCount,
-        fileSize: review.assetArchiveSize,
-        secondaryAction: "Inspect",
-        coverTheme: "teal",
-        coverTitle: review.bookTitle.toUpperCase(),
-        coverSubtitle: review.isbn,
-        isbn: review.isbn,
-      });
+      approveBook(
+        {
+          id: review.id,
+          category: review.category,
+          timeAgo: "Just now",
+          title: review.bookTitle,
+          author: review.author.name,
+          pages: review.pageCount,
+          fileSize: review.assetArchiveSize,
+          secondaryAction: "Inspect",
+          coverTheme: "teal",
+          coverTitle: review.bookTitle.toUpperCase(),
+          coverSubtitle: review.isbn,
+          isbn: review.isbn,
+        },
+        { skipPersist: true }
+      );
       await loadWorkflow();
     } catch (err) {
       showToast(
@@ -251,20 +254,23 @@ export function EditorialReviewView({ initialReview }: EditorialReviewViewProps)
       setReview((prev) => ({ ...prev, status: "Rejected" }));
       setRejectModalOpen(false);
       setRejectReason("");
-      rejectBook({
-        id: review.id,
-        category: review.category,
-        timeAgo: "Just now",
-        title: review.bookTitle,
-        author: review.author.name,
-        pages: review.pageCount,
-        fileSize: review.assetArchiveSize,
-        secondaryAction: "Quick Reject",
-        coverTheme: review.coverTheme || "slate",
-        coverTitle: review.bookTitle.toUpperCase(),
-        coverSubtitle: review.isbn,
-        isbn: review.isbn,
-      });
+      rejectBook(
+        {
+          id: review.id,
+          category: review.category,
+          timeAgo: "Just now",
+          title: review.bookTitle,
+          author: review.author.name,
+          pages: review.pageCount,
+          fileSize: review.assetArchiveSize,
+          secondaryAction: "Quick Reject",
+          coverTheme: review.coverTheme || "slate",
+          coverTitle: review.bookTitle.toUpperCase(),
+          coverSubtitle: review.isbn,
+          isbn: review.isbn,
+        },
+        { skipPersist: true }
+      );
       await loadWorkflow();
     } catch (err) {
       showToast(

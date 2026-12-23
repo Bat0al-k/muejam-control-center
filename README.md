@@ -34,8 +34,7 @@ Repository: <https://github.com/Bat0al-k/muejam-control-center>
 - [Data Layer / GraphQL](#-data-layer--graphql)
   - [GraphQL Executor](#graphql-executor)
   - [Hasura Schema Reference](#hasura-schema-reference)
-  - [Hasura Setup Files](#hasura-setup-files)
-  - [Fallback Workflow Store](#fallback-workflow-store)
+  - [Database-Backed Role Permissions](#database-backed-role-permissions)
 - [Studio Vertical](#-studio-vertical)
   - [Studio Pages](#studio-pages)
   - [Studio API Endpoints](#studio-api-endpoints)
@@ -71,7 +70,7 @@ Both verticals share:
 - A shared dashboard shell (sidebar, header, product switcher, command palette, notifications, account menu).
 - A per-product session heartbeat that keeps online/offline presence fresh in product-specific PostgreSQL schemas.
 
-The repository is a frontend + API-routes application only: the Hasura/Postgres backend is external; this repo contains the SQL and role-permission JSON used to configure it.
+The repository is a frontend + API-routes application only: the Hasura/Postgres backend is external (schema definitions and role permissions live directly in PostgreSQL / Hasura).
 
 ---
 
@@ -90,7 +89,7 @@ The repository is a frontend + API-routes application only: the Hasura/Postgres 
 | Validation | Manual checks in route handlers and forms (no zod usage despite the dependency) |
 | File parsing | `pdf-parse`, `mammoth`, `jszip` for manuscript uploads |
 | Dates | `date-fns`, `clsx`, `tailwind-merge` utilities |
-| Persistence fallback | `.data/library-workflow-store.json` when workflow tables are not tracked in Hasura |
+| Workflow persistence | Native Hasura / PostgreSQL (`libaray.book_submissions`, `libaray.book_reviews`, `libaray.notifications`) |
 
 ---
 
@@ -114,9 +113,8 @@ cp .env.example .env.local
 
 ### 3. Prepare Hasura
 
-- Track `auth.users`, `auth.user_activity`, `auth_pending_registrations`, and the `Voice_Studio` / `libaray` tables and views referenced in [Hasura Schema Reference](#hasura-schema-reference).
-- Apply `hasura/workflow_tables.sql` for native book workflow persistence (optional; the app falls back to a local JSON store).
-- Import `hasura/sub_admin_permissions.json` for the `sub_admin` role permissions.
+- Track `auth.users`, `auth.user_activity`, `auth.role_permissions`, `auth_pending_registrations`, and the `Voice_Studio` / `libaray` tables and views referenced in [Hasura Schema Reference](#hasura-schema-reference).
+- Ensure `libaray.book_submissions`, `libaray.book_reviews`, and `libaray.notifications` (including the `libaray_book_submission_status_enum_enum` status enum) are tracked in Hasura for native Library review workflow persistence.
 - Configure Hasura's JWT secret to match `HASURA_GRAPHQL_JWT_SECRET` (the app signs claims that Hasura consumes).
 
 ### 4. Run
@@ -140,7 +138,7 @@ Variables actually read by the code:
 | `HASURA_GRAPHQL_JWT_SECRET` | Yes | `src/lib/server-auth.ts`, `/api/auth/token` | JSON string containing `key`; used to sign and verify HS256 JWTs and must match Hasura's JWT config. |
 | `NEXT_PUBLIC_HASURA_GRAPHQL_URL` | Yes* | `src/graphql/client.ts` (`getUsers()`) | Public GraphQL URL used by the legacy `getUsers()` helper. |
 | `NEXT_PUBLIC_HASURA_GRAPHQL_WS_URL` | No | `.env.example` only | Declared for subscriptions; no subscription client is currently instantiated. |
-| `HASURA_ENFORCE_USER_JWT` | No | `src/graphql/client.ts` | When `"true"` **and** `role` + `userToken` are passed, sends `Authorization: Bearer …` and `x-hasura-role`; otherwise uses the admin secret. Off by default. |
+| `HASURA_ENFORCE_USER_JWT` | No | `src/graphql/client.ts` | When `"true"` **and** a non-system call has a resolved role + user JWT (either passed explicitly or resolved from the request cookie), sends `Authorization: Bearer …` and `x-hasura-role`; otherwise uses the admin secret. Off by default. |
 | `PASSWORD_RESET_SECRET` | Yes | `src/lib/password-reset.ts` | Signs 10-minute password-reset JWTs. |
 | `NEXTAUTH_URL` | No | `src/lib/mailer.ts` | Base URL for links in emails; falls back to `NEXT_PUBLIC_APP_URL` then `http://localhost:3000`. |
 | `NEXT_PUBLIC_APP_URL` | No | `src/lib/mailer.ts` | Alternate base URL for email links. |
@@ -187,15 +185,10 @@ No test script or test files are present.
 
 ```text
 company-control-center/
-├── hasura/
-│   ├── workflow_tables.sql            # Optional book workflow + notification tables
-│   └── sub_admin_permissions.json     # Hasura permission definition for sub_admin
 ├── public/
 │   ├── auth-bg.jpg
 │   ├── icons/{Muejam.svg,Muejam-Logo.svg}
 │   └── images/auth-bg (1..3).png
-├── .data/
-│   └── library-workflow-store.json    # Server-side fallback store (git-ignored runtime data)
 ├── src/
 │   ├── app/
 │   │   ├── (auth)/                    # Login, register (3 steps), verify, forgot-password, success
@@ -222,10 +215,10 @@ company-control-center/
 │   │   ├── shared/                    # Placeholder components (currently empty files)
 │   │   └── SessionTracker.tsx         # Invisible client heartbeat component
 │   ├── features/
-│   │   ├── auth/                      # roles, permissions, Hasura policy, services, OTP, register
+│   │   ├── auth/                      # roles, permissions, Hasura policy, services, OTP, register, utils
 │   │   ├── studio/                    # studio.service.ts, context.tsx, mock-data.ts, types
 │   │   └── library/                   # library.service.ts, review-workflow.*, manuscript-parser,
-│   │                                  # workflow-fallback-store.ts, context.tsx, types, mock-data
+│   │                                  # context.tsx, types, mock-data
 │   ├── graphql/
 │   │   ├── client.ts                  # executeGraphQL + getUsers
 │   │   ├── queries/{auth,studio,library}/
@@ -355,9 +348,14 @@ Completion routes to `/success`, which links to `/dashboard`.
 
 ### Hasura Operation Policy
 
-`src/features/auth/hasura-permissions.ts` maps app roles to Hasura roles and operation/table constraints. Developer is unrestricted; `sub_admin` and `author` are denied `Voice_Studio_*` tables/mutations and `auth_users` mutations; `author` also cannot delete books or insert review-cycle rows. `assertGraphQLOperationAllowedForRole(role, query)` enforces these via string checks (not AST parsing) when a role is supplied to `executeGraphQL`.
+`src/features/auth/hasura-permissions.ts` (`server-only`) loads role policies directly from PostgreSQL/Hasura (`auth.role_permissions`) via `getRolePoliciesFromDatabase()` with a **60-second in-memory TTL cache** and in-flight deduplication, falling back to built-in `DEFAULT_ROLE_POLICIES` if the database is unavailable or empty.
 
-Important: current service calls normally pass no `role`/`userToken`, so GraphQL requests use `HASURA_ADMIN_SECRET`. Authorization is enforced primarily at the Next.js API-route and page level; Hasura-side role enforcement is opt-in via `HASURA_ENFORCE_USER_JWT`.
+- Developer (`admin`) is unrestricted.
+- `sub_admin` and `author` are denied `Voice_Studio_*` tables/mutations, `auth_users` mutations, and `auth_role_permissions` mutations.
+- `author` also cannot delete `libaray_Book` rows or mutate `libaray_book_reviews`.
+- `await assertGraphQLOperationAllowedForRole(role, query)` enforces these rules via string checks (not AST parsing).
+
+`executeGraphQL()` automatically resolves the active session context (`getCurrentAuth()` / `getCurrentAuthToken()`) unless `options.asSystem === true` (used for internal auth/session lifecycle mutations in login, logout, and heartbeat) or an explicit `role` is provided. Hasura-side JWT forwarding is controlled by `HASURA_ENFORCE_USER_JWT="true"`; otherwise requests are sent with `HASURA_ADMIN_SECRET` after the policy check passes.
 
 ### Email Delivery
 
@@ -368,6 +366,10 @@ Important: current service calls normally pass no `role`/`userToken`, so GraphQL
 - `sendAdminSubmissionEmail()` — new submission and resubmission notification to admins.
 
 OTP codes are 6 digits (`randomInt(100000, 1000000)`), bcrypt-hashed at cost 10, and expire after 15 minutes (`src/features/auth/otp.service.ts`). Verification emails throw if SMTP config is missing.
+
+### UTC Timestamp Handling
+
+Auth OTP and registration GraphQL mutations declare expiration variables as `timestamp!` to match Postgres `timestamp without time zone` columns (`otp_hash_expires_at`, `expires_at`). Because Postgres drops the `Z` suffix when returning naive timestamps, `parseUtcTimestampMs()` in `src/features/auth/auth.utils.ts` appends `Z` when no timezone offset is present (and preserves explicit `Z`/offsets if columns are later migrated to `timestamptz`). It is used across `verify`, `resend-otp`, `forgot-password/verify`, `register/password`, and `completeRegistration()`. Similarly, `normalizeDbTimestamp()` in `src/features/library/review-workflow.service.ts` normalizes naive `book_submissions.submitted_at` and `book_reviews.created_at` timestamps to UTC.
 
 ---
 
@@ -429,7 +431,7 @@ User detail pages (`/dashboard/studio/users/[id]`, `/dashboard/library/users/[id
 
 `src/graphql/client.ts`:
 
-- `executeGraphQL<T>(query, variables?, options?)` throws if `HASURA_GRAPHQL_URL` or `HASURA_ADMIN_SECRET` is missing, optionally asserts role policy, sends `POST` with `cache: "no-store"`, throws on HTTP/GraphQL errors or missing `data`, and returns `result.data`.
+- `executeGraphQL<T>(query, variables?, options?)` accepts `{ role?, userToken?, asSystem? }`. It throws if `HASURA_GRAPHQL_URL` or `HASURA_ADMIN_SECRET` is missing. When `asSystem` is not `true`, it automatically resolves the current session role (and JWT when `HASURA_ENFORCE_USER_JWT === "true"`) via `getCurrentAuth()`, runs `await assertGraphQLOperationAllowedForRole(effectiveRole, query)`, sends `POST` with `cache: "no-store"`, throws on HTTP/GraphQL errors or missing `data`, and returns `result.data`.
 - `getUsers()` is a separate legacy helper querying `auth_users` via `NEXT_PUBLIC_HASURA_GRAPHQL_URL` with the admin secret header.
 
 GraphQL documents live under `src/graphql/queries/{auth,studio,library}` and `src/graphql/mutations/{studio,library}`. Several are declared but not currently used (e.g. `GetStudioPayments`, studio usage queries, image/video metric queries, `GetStudioRecentActivity`).
@@ -438,23 +440,16 @@ GraphQL documents live under `src/graphql/queries/{auth,studio,library}` and `sr
 
 Tables/views referenced by the application:
 
-- **Auth:** `auth_users`, `auth_users_by_pk`, `auth_user_activity`, `auth_user_activity_by_pk`, `auth_pending_registrations`.
+- **Auth:** `auth_users`, `auth_users_by_pk`, `auth_user_activity`, `auth_user_activity_by_pk`, `auth_role_permissions`, `auth_role_permissions_by_pk`, `auth_pending_registrations`.
 - **Studio:** `Voice_Studio_projects` (note `crated_at`), `Voice_Studio_payments`, `Voice_Studio_ai_usage`, `Voice_Studio_voice_generations`, `Voice_Studio_videos`, `Voice_Studio_semantic_images`, `Voice_Studio_tts_request` (`output_formate`), `Voice_Studio_usage_logs`, `Voice_Studio_transcription_usage`, `Voice_Studio_realtime_sessions`, `Voice_Studio_user_sessions`, `Voice_Studio_user_session_presence`.
-- **Library:** `libaray_Book`, `libaray_Chapter`, `libaray_Category`, `libaray_Autor`, `libaray_user_sessions`, `libaray_user_session_presence`, `libaray_chapter_read_sessions`, `libaray_book_submissions`, `libaray_book_review_cycles`, `libaray_notifications`.
+- **Library:** `libaray_Book`, `libaray_Chapter`, `libaray_Category`, `libaray_Autor`, `libaray_user_sessions`, `libaray_user_session_presence`, `libaray_chapter_read_sessions`, `libaray_book_submissions`, `libaray_book_reviews`, `libaray_notifications`.
 - **Declared but unused views:** `Studio_image_generation_metrics`, `Studio_image_generation_details`, `Studio_video_generation_metrics`, `Studio_video_generation_details`.
 
-### Hasura Setup Files
+### Database-Backed Role Permissions
 
-- **`hasura/workflow_tables.sql`** — optional native workflow persistence:
-  - `libaray.book_submissions`: `id`, `book_id` (FK → `libaray."Book"`), `version_number`, `status` (default `pending`), `submitted_by_user_id`, `author_notes`, `book_snapshot` jsonb, `chapters_snapshot` jsonb, `submitted_at`, `updated_at`.
-  - `libaray.book_review_cycles`: `id`, `book_id`, `submission_id`, `review_number`, `version_number`, `reviewer_user_id`, `decision`, `admin_notes`, `flagged_issues` jsonb, `created_at`.
-  - `libaray.notifications`: `id`, `recipient_id`, `actor_id`, `type`, `title`, `body`, `link`, `metadata` jsonb, `is_read`, `created_at`.
-  - No enums, views, triggers, or functions are defined in this file.
-- **`hasura/sub_admin_permissions.json`** — `sub_admin` role policy: full Library catalog/review access, read-only `auth_users` and `auth.user_activity`, editable author `name`/`bio`/`image_url` only, self-scoped notifications (`recipient_id = X-Hasura-User-Id`), review-cycle inserts restricted to the acting reviewer, read-only session/presence rows, and **all `Voice_Studio.*` operations denied**.
+Role policies are stored in `auth.role_permissions` (Hasura root: `auth_role_permissions`) with `role`, `description`, `allowed_tables`, `writable_tables`, `forbidden_prefixes`, `forbidden_mutations`, `table_permissions`, and `updated_at`. `src/features/auth/hasura-permissions.ts` caches loaded policies in memory for 60 seconds and falls back to `DEFAULT_ROLE_POLICIES` if the table is unreachable or empty.
 
-### Fallback Workflow Store
-
-`src/features/library/workflow-fallback-store.ts` maintains `.data/library-workflow-store.json` with submissions, review cycles, and notifications. Writes are serialized through a queue and committed via temp-file rename. The workflow service detects "table does not exist" style GraphQL errors and transparently uses this store, merging DB and local notifications. This lets the Library workflow run before the SQL tables are tracked.
+The earlier local `hasura/workflow_tables.sql`, `hasura/sub_admin_permissions.json`, and `.data/library-workflow-store.json` fallback store have been removed; Library review workflow persistence and role policies now run directly against PostgreSQL / Hasura.
 
 ---
 
@@ -647,10 +642,10 @@ Accessible to Developer, Admin (`sub_admin`), and Author with role-specific view
 - A book whose latest submission is `pending` cannot be edited/resubmitted.
 - Author can edit only when `canAuthorEdit` is true: latest status `changes_requested` or `draft`.
 - Existing chapters are updated by ID; new chapters are inserted; omitted chapters stay live.
-- Book metadata is updated, `review_status` becomes `pending_review`, and a new immutable version (`latest + 1`) with `book_snapshot` + `chapters_snapshot` is created.
+- Book metadata is updated, `review_status` becomes `pending_review`, and a new immutable version (`latest + 1`) with `content_snapshot` (book + chapters snapshot) is created in `libaray.book_submissions`.
 - Admins are notified via dashboard + email (`book_resubmitted`); first submissions notify admins as `book_submitted`.
 
-**Persistence:** the service prefers a single Hasura transaction mutation (`SUBMIT_ADMIN_REVIEW_TX`, `SUBMIT_AUTHOR_RESUBMISSION_TX`) and falls back to the JSON store when workflow tables are absent. Each review increments `review_number`; submissions are versioned snapshots used for "Compare Versions" in the editorial UI.
+**Persistence:** the service writes directly to Hasura via atomic transaction mutations (`SUBMIT_ADMIN_REVIEW_TX`, `SUBMIT_AUTHOR_RESUBMISSION_TX`) targeting `libaray.book_submissions`, `libaray.book_reviews` (status enum `libaray_book_submission_status_enum_enum`), and `libaray.notifications` (including `book_id` and `submission_id`). Library context actions (`approveBook`, `rejectBook`, `requestChangesForBook`) persist through `POST /api/library/books/[id]/review` unless `{ skipPersist: true }` is passed (used by `EditorialReviewView` and `ReviewBookModal` after calling the review endpoint directly).
 
 **Author UI** (`AuthorBookWorkflowView.tsx`): loads `/api/library/books/{id}/workflow`, shows status/version/history/notes, opens edit mode automatically with `?edit=1` when allowed, supports metadata/chapter edits, author notes, replacement manuscript, and a browser-only draft saved under `localStorage.author_book_draft_{bookId}`. "Save Draft" does **not** create a server draft submission.
 
@@ -670,7 +665,7 @@ Output: `{ chapters[], estimatedPages, wordCount }`; chapters contain `chapter_n
 ### Notifications and Messages
 
 - Producers: initial submission, resubmission, and every admin review decision create dashboard notification items and (non-blocking) emails.
-- `libaray.notifications` is self-scoped in Hasura (`recipient_id = X-Hasura-User-Id`); local store notifications are merged/deduplicated with DB rows, sorted newest-first, capped at 50 by default.
+- `libaray.notifications` is self-scoped in Hasura (`recipient_id = X-Hasura-User-Id`) and includes `book_id` and `submission_id`; rows are sorted newest-first and capped at 50 by default.
 - `GET/PATCH /api/library/notifications` backs the notification center and "Mark all as read".
 - Admin queue tabs are **Resubmitted** and **Awaiting Revision**; first-time submissions remain in the Books page.
 
@@ -715,7 +710,7 @@ Studio and Library layouts both listen for `pageshow` bfcache events and reload 
 ## 🧱 Implementation Notes & Known Limitations
 
 - **Role naming:** `admin` = Developer, `sub_admin` = Admin. Do not assume the string `admin` means the "Admin" UI label.
-- **Hasura enforcement is opt-in:** API routes are the real authorization boundary; GraphQL normally runs with the admin secret.
+- **Hasura enforcement & policy source:** `executeGraphQL()` automatically resolves the active session and enforces policies from `auth.role_permissions` (with a 60s cache and `DEFAULT_ROLE_POLICIES` fallback) unless `asSystem: true` is set. Forwarding the user JWT to Hasura itself remains opt-in via `HASURA_ENFORCE_USER_JWT="true"`; otherwise requests use `HASURA_ADMIN_SECRET`.
 - **Studio financial/telemetry values are simulated:** credit totals, trends, charts, cluster/GPU/training data, and ledger rows are mock. Only payments inserted via `POST /api/studio/payments` and the live KPI/activity queries are backed by Hasura.
 - **Overview date filtering:** `getStudioOverview()` fetches only the latest 20 projects/payments/users, then filters in JavaScript; large date ranges can undercount.
 - **Activity-user mapping caveat:** the voice-generation index query selects `created_at` and `project { user_id }`, but the mapper reads `row.user_id`; voice-generation users are not captured correctly in the activity-user summary.
